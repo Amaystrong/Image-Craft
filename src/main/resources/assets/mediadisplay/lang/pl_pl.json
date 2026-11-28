@@ -195,6 +195,8 @@
   "gui.mediadisplay.settings.auto_download": "Automatyczne pobieranie biblioteki po wejściu",
   "gui.mediadisplay.settings.download_hud": "Wskaźnik pobierania (prawy górny róg)",
   "gui.mediadisplay.settings.gif_memory": "Pamięć karty graficznej na jeden GIF",
+  "gui.mediadisplay.settings.ui_scale": "Skala okien moda",
+  "gui.mediadisplay.settings.ui_scale_auto": "Auto (%s×)",
   "gui.mediadisplay.settings.clear_label": "Ręczne czyszczenie cache",
   "gui.mediadisplay.settings.clear": "Wyczyść cache",
   "gui.mediadisplay.settings.clear_confirm": "Kliknij ponownie",

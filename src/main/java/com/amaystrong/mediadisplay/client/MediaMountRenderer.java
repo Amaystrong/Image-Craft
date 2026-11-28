@@ -2,6 +2,7 @@ package com.amaystrong.mediadisplay.client;
 
 import com.amaystrong.mediadisplay.MediaDisplay;
 import com.amaystrong.mediadisplay.block.MediaMountBlockEntity;
+import com.amaystrong.mediadisplay.block.MountTracker;
 import com.amaystrong.mediadisplay.client.texture.MediaTextureManager;
 import com.amaystrong.mediadisplay.data.MediaConfig;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -24,6 +25,9 @@ import org.joml.Vector3f;
  * Typ renderowania jak mapy w ramkach (pełna jasność, zapis głębi), dobrze obsługiwany też przez shadery.
  */
 public class MediaMountRenderer implements BlockEntityRenderer<MediaMountBlockEntity> {
+    /** Krycie tyłu jednostronnego obrazu w podglądach (stawianie, edycja). */
+    private static final float BACK_PREVIEW_ALPHA = 0.35f;
+
     public static final ResourceLocation NO_MEDIA = MediaDisplay.id("textures/misc/no_media.png");
     public static final ResourceLocation LOADING = MediaDisplay.id("textures/misc/loading.png");
     /** Odległość płaszczyzny obrazu od środka bloku mocującego przy ścianie (0,5 = sama ściana). */
@@ -35,7 +39,8 @@ public class MediaMountRenderer implements BlockEntityRenderer<MediaMountBlockEn
 
     @Override
     public void render(MediaMountBlockEntity be, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
-        drawImage(pose, buffers, be.getConfig(), 1f, false);
+        // Edytowany obraz u edytującego: tył też widać (półprzezroczysty), więc obraz nie „znika” przy przesuwaniu.
+        drawImage(pose, buffers, be.getConfig(), 1f, be.getBlockPos().equals(MountTracker.editing()));
     }
 
     /**
@@ -122,10 +127,12 @@ public class MediaMountRenderer implements BlockEntityRenderer<MediaMountBlockEn
             vertex(vc, m, x0, y1, 0f, 0f, alpha);
         } else if (c.doubleSided || bothSides) {
             // Odwrotna kolejność wierzchołków i odwrócone U: od tyłu obraz jest czytelny, nie lustrzany.
-            vertex(vc, m, x0, y1, 1f, 0f, alpha);
-            vertex(vc, m, x1, y1, 0f, 0f, alpha);
-            vertex(vc, m, x1, y0, 0f, 1f, alpha);
-            vertex(vc, m, x0, y0, 1f, 1f, alpha);
+            // Tył jednostronnego obrazu (tylko podglądy) – wyraźnie przygaszony.
+            int back = c.doubleSided ? alpha : Math.max(1, Math.round(alpha * BACK_PREVIEW_ALPHA));
+            vertex(vc, m, x0, y1, 1f, 0f, back);
+            vertex(vc, m, x1, y1, 0f, 0f, back);
+            vertex(vc, m, x1, y0, 0f, 1f, back);
+            vertex(vc, m, x0, y0, 1f, 1f, back);
         }
         pose.popPose();
     }
@@ -158,6 +165,7 @@ public class MediaMountRenderer implements BlockEntityRenderer<MediaMountBlockEn
 
     @Override
     public boolean shouldRender(MediaMountBlockEntity be, Vec3 cameraPos) {
+        if (be.getBlockPos().equals(MountTracker.editing())) return true; // edytowany – zawsze widoczny u edytującego
         int range = be.getConfig().renderRange;
         return Vec3.atCenterOf(be.getBlockPos()).closerThan(cameraPos, range);
     }

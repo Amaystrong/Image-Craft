@@ -195,6 +195,8 @@
   "gui.mediadisplay.settings.auto_download": "Download the whole library after joining",
   "gui.mediadisplay.settings.download_hud": "Download indicator (top right)",
   "gui.mediadisplay.settings.gif_memory": "GPU memory per GIF",
+  "gui.mediadisplay.settings.ui_scale": "Mod window scale",
+  "gui.mediadisplay.settings.ui_scale_auto": "Auto (%s×)",
   "gui.mediadisplay.settings.clear_label": "Clear cache manually",
   "gui.mediadisplay.settings.clear": "Clear cache",
   "gui.mediadisplay.settings.clear_confirm": "Click again",

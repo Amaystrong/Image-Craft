@@ -26,6 +26,7 @@ public final class MediaDisplayConfig {
     public static final ForgeConfigSpec.BooleanValue AUTO_DOWNLOAD;
     public static final ForgeConfigSpec.BooleanValue SHOW_DOWNLOAD_HUD;
     public static final ForgeConfigSpec.IntValue GIF_MEMORY_MB;
+    public static final ForgeConfigSpec.IntValue UI_SCALE;
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
@@ -59,6 +60,9 @@ public final class MediaDisplayConfig {
         c.push("animation");
         GIF_MEMORY_MB = c.comment("Maksymalna pamiec karty graficznej na jeden GIF (MB); wieksze animacje sa zmniejszane").defineInRange("gifMemoryMb", 128, 16, 2048);
         c.pop();
+        c.push("gui");
+        UI_SCALE = c.comment("Skala okien moda, niezalezna od skali GUI gry (0 = automatycznie wg rozdzielczosci, 1-8 = stala)").defineInRange("uiScale", 0, 0, 8);
+        c.pop();
         CLIENT_SPEC = c.build();
     }
 
@@ -84,5 +88,6 @@ public final class MediaDisplayConfig {
     }
     public static boolean autoDownload() { return !CLIENT_SPEC.isLoaded() || AUTO_DOWNLOAD.get(); }
     public static boolean showDownloadHud() { return !CLIENT_SPEC.isLoaded() || SHOW_DOWNLOAD_HUD.get(); }
+    public static int uiScale() { return CLIENT_SPEC.isLoaded() ? UI_SCALE.get() : 0; }
     public static long gifMemoryBytes() { return (CLIENT_SPEC.isLoaded() ? GIF_MEMORY_MB.get() : 128) * 1024L * 1024L; }
 }

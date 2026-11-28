@@ -14,7 +14,7 @@ import java.util.Locale;
 
 /**
  * Ustawienia klienta w grze: zajęte miejsce i liczba plików w cache, limit cache, automatyczne pobieranie,
- * wskaźnik pobierania, pamięć na GIF i ręczne czyszczenie cache. Otwierane z biblioteki i z listy modów.
+ * wskaźnik pobierania, pamięć na GIF, skala okien moda i ręczne czyszczenie cache. Otwierane z biblioteki i z listy modów.
  * Zmiany trafiają od razu do config/mediadisplay-client.toml.
  */
 public class ClientSettingsScreen extends Screen {
@@ -47,8 +47,9 @@ public class ClientSettingsScreen extends Screen {
 
     @Override
     protected void init() {
+        UiScale.apply(this);
         winW = Math.min(width - 12, 320);
-        winH = Math.min(height - 10, 22 + ROW * 7 + 36);
+        winH = Math.min(height - 10, 22 + ROW * 8 + 36);
         winX = (width - winW) / 2;
         winY = (height - winH) / 2;
         int bx = winX + winW - 8 - BUTTON_W;
@@ -63,6 +64,8 @@ public class ClientSettingsScreen extends Screen {
                 () -> toggle(MediaDisplayConfig.SHOW_DOWNLOAD_HUD), MediaDisplayConfig::showDownloadHud));
         y += ROW;
         addRenderableWidget(new FlatButton(bx, y, BUTTON_W, 14, () -> Component.literal(gifMemoryMb() + " MB"), this::cycleGifMemory));
+        y += ROW;
+        addRenderableWidget(new FlatButton(bx, y, BUTTON_W, 14, ClientSettingsScreen::uiScaleLabel, this::cycleUiScale));
         y += ROW;
         addRenderableWidget(new FlatButton(bx, y, BUTTON_W, 14, () -> Component.translatable(confirming()
                 ? "gui.mediadisplay.settings.clear_confirm" : "gui.mediadisplay.settings.clear"), this::clearCache, this::confirming));
@@ -129,6 +132,21 @@ public class ClientSettingsScreen extends Screen {
         notice = Component.translatable("gui.mediadisplay.settings.gif_memory_note");
     }
 
+    private static Component uiScaleLabel() {
+        int cfg = MediaDisplayConfig.uiScale();
+        if (cfg <= 0) return Component.translatable("gui.mediadisplay.settings.ui_scale_auto", UiScale.autoScale());
+        return Component.literal(cfg + "×");
+    }
+
+    /** Auto → 1 → 2 → … → największa możliwa → Auto; nowa skala od razu w tym oknie. */
+    private void cycleUiScale() {
+        int cfg = MediaDisplayConfig.uiScale();
+        int max = Math.min(UiScale.MAX_SETTING, UiScale.maxScale());
+        int nextValue = cfg <= 0 ? 1 : cfg >= max ? 0 : cfg + 1;
+        set(MediaDisplayConfig.UI_SCALE, nextValue);
+        if (minecraft != null) init(minecraft, width, height);
+    }
+
     private boolean confirming() {
         return Util.getMillis() < confirmUntil;
     }
@@ -167,6 +185,11 @@ public class ClientSettingsScreen extends Screen {
     }
 
     @Override
+    public void removed() {
+        UiScale.restore();
+    }
+
+    @Override
     public boolean isPauseScreen() {
         return false;
     }
@@ -186,7 +209,7 @@ public class ClientSettingsScreen extends Screen {
         int y = winY + 22;
         g.drawString(font, Component.translatable("gui.mediadisplay.settings.cache_used", mb(cacheBytes), cacheFiles), x, y + 3, C_TEXT, false);
         y += ROW;
-        String[] labels = {"cache_limit", "auto_download", "download_hud", "gif_memory", "clear_label"};
+        String[] labels = {"cache_limit", "auto_download", "download_hud", "gif_memory", "ui_scale", "clear_label"};
         int labelW = winW - 24 - BUTTON_W;
         for (String key : labels) {
             String s = font.plainSubstrByWidth(Component.translatable("gui.mediadisplay.settings." + key).getString(), labelW);

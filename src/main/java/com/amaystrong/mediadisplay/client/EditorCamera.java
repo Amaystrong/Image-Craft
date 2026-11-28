@@ -4,6 +4,7 @@ import com.amaystrong.mediadisplay.client.gui.EditorMath;
 import com.amaystrong.mediadisplay.client.gui.EditorPreview;
 import com.amaystrong.mediadisplay.client.gui.MediaEditorScreen;
 import com.amaystrong.mediadisplay.data.MediaConfig;
+import net.minecraft.Util;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -52,10 +53,11 @@ public final class EditorCamera {
     private static final Vector3f target = new Vector3f();
     private static double fitDistance = -1;
     private static boolean needsReset;
+    private static long lastFrameMs;
 
     private EditorCamera() {}
 
-    /** Czy w tej klatce obraz gry pochodzi z kamery edytora (wtedy bez ręki, celownika i obrysu bloku). */
+    /** Czy w tej klatce obraz gry pochodzi z kamery edytora (wtedy bez ręki, celownika, obrysu bloku i własnej postaci). */
     public static boolean active() {
         return active;
     }
@@ -69,7 +71,7 @@ public final class EditorCamera {
         zoom = Mth.clamp(zoom * (float) Math.pow(1.15, delta), MIN_ZOOM, MAX_ZOOM);
     }
 
-    /** Powrót do widoku z oczu postaci (kierunek) i dopasowania. */
+    /** Powrót do widoku na wprost obrazu i dopasowania. */
     public static void resetView() {
         needsReset = true;
     }
@@ -114,29 +116,25 @@ public final class EditorCamera {
         double fracW = preview.width() / screenW;
         double fit = Math.max(0.6, Math.max(radius / (t * fracH * FILL), radius / (t * aspect * fracW * FILL)));
 
+        long now = Util.getMillis();
         if (owner != preview || needsReset) {
             boolean first = owner != preview;
             owner = preview;
             needsReset = false;
             zoom = 1f;
-            Vec3 eye = player.getEyePosition();
-            double vx = center.x - eye.x, vy = center.y - eye.y, vz = center.z - eye.z;
-            double horiz = Math.sqrt(vx * vx + vz * vz);
-            if (horiz + Math.abs(vy) > 1e-3) {
-                yaw = (float) Math.toDegrees(Math.atan2(-vx, vz));
-                pitch = Mth.clamp((float) -Math.toDegrees(Math.atan2(vy, horiz)), -89f, 89f);
-            } else {
-                yaw = player.getYRot();
-                pitch = player.getXRot();
-            }
+            faceImage(c, center, player);
             if (first) {
                 target.set(center);
                 fitDistance = fit;
             }
-        } else if (!editor.cameraFrozen()) {
-            target.lerp(center, 0.2f);
-            fitDistance += (fit - fitDistance) * 0.2;
+        } else {
+            // Kamera płynnie podąża za obrazem (przesuwanie, skalowanie, obroty) – obraz zostaje na środku okienka.
+            double dt = Mth.clamp((now - lastFrameMs) / 1000.0, 0.0, 0.25);
+            float k = (float) (1.0 - Math.exp(-dt / 0.12));
+            target.lerp(center, k);
+            fitDistance += (fit - fitDistance) * k;
         }
+        lastFrameMs = now;
 
         // Kierunek patrzenia na obraz i położenie kamery na orbicie.
         double yr = Math.toRadians(yaw), pr = Math.toRadians(pitch);
@@ -176,6 +174,28 @@ public final class EditorCamera {
         mc.options.setCameraType(CameraType.FIRST_PERSON);
         mc.cameraEntity = cam;
         active = true;
+    }
+
+    /**
+     * Widok na wprost obrazu: kamera przed przodem obrazu (przy obrazie dwustronnym – po stronie postaci),
+     * góra obrazu u góry ekranu także dla obrazów leżących płasko.
+     */
+    private static void faceImage(MediaConfig c, Vector3f center, LocalPlayer player) {
+        float yawRad = c.baseYaw * Mth.DEG_TO_RAD;
+        Vector3f normal = EditorMath.rotation(c).transform(new Vector3f(0, 0, 1)).rotateY(yawRad);
+        Vector3f up = EditorMath.rotation(c).transform(new Vector3f(0, 1, 0)).rotateY(yawRad);
+        Vec3 eye = player.getEyePosition();
+        if (c.doubleSided && normal.dot((float) (eye.x - center.x), (float) (eye.y - center.y), (float) (eye.z - center.z)) < 0f) {
+            normal.negate();
+        }
+        Vector3f look = new Vector3f(normal).negate(); // kamera przed obrazem patrzy w jego stronę
+        pitch = Mth.clamp((float) Math.toDegrees(Math.asin(Mth.clamp(-look.y, -1f, 1f))), -89f, 89f);
+        if (Math.abs(look.y) > 0.99f) { // obraz płasko – kierunek „do przodu” na ekranie to góra obrazu
+            float dir = look.y < 0 ? 1f : -1f;
+            yaw = (float) Math.toDegrees(Math.atan2(-up.x * dir, up.z * dir));
+        } else {
+            yaw = (float) Math.toDegrees(Math.atan2(-look.x, look.z));
+        }
     }
 
     /** Koniec klatki: postać wraca jako kamera (ticki, celowanie i ruch działają jak zwykle). */

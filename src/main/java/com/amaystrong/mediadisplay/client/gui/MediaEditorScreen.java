@@ -163,11 +163,6 @@ public class MediaEditorScreen extends Screen {
         return preview;
     }
 
-    /** W trakcie przeciągania pola kamera stoi w miejscu – widać, że obraz rośnie albo się przesuwa. */
-    public boolean cameraFrozen() {
-        return anyDragging();
-    }
-
     private void setStatus(Component message, int color) {
         StatusLine.post(message, color);
     }
@@ -181,6 +176,7 @@ public class MediaEditorScreen extends Screen {
 
     @Override
     protected void init() {
+        UiScale.apply(this);
         current = this;
         suspended = false;
         MountTracker.setEditing(pos);
@@ -873,6 +869,7 @@ public class MediaEditorScreen extends Screen {
 
     @Override
     public void removed() {
+        UiScale.restore();
         if (suspended) { // przejście do biblioteki – edycja trwa
             releaseFields();
             sendUpdate(true);
