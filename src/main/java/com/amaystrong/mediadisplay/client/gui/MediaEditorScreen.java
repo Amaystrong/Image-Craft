@@ -70,7 +70,7 @@ public class MediaEditorScreen extends Screen {
     private static final int HEADER_STEP = 12;
 
     private enum Tab {
-        MEDIA("media"), TRANSFORM("transform"), LOOK("look"), VISIBILITY("visibility"), ANIMATION("animation"), LIBRARY("library");
+        MEDIA("media"), TRANSFORM("transform"), VISIBILITY("visibility"), ANIMATION("animation"), LIBRARY("library");
 
         final Component title;
 
@@ -159,6 +159,15 @@ public class MediaEditorScreen extends Screen {
         return working;
     }
 
+    public EditorPreview preview() {
+        return preview;
+    }
+
+    /** W trakcie przeciągania pola kamera stoi w miejscu – widać, że obraz rośnie albo się przesuwa. */
+    public boolean cameraFrozen() {
+        return anyDragging();
+    }
+
     private void setStatus(Component message, int color) {
         StatusLine.post(message, color);
     }
@@ -216,7 +225,6 @@ public class MediaEditorScreen extends Screen {
         switch (tab) {
             case MEDIA -> initMedia();
             case TRANSFORM -> initTransform();
-            case LOOK -> initLook();
             case VISIBILITY -> initVisibility();
             case ANIMATION -> initAnimation();
             case LIBRARY -> initLibrary();
@@ -255,7 +263,7 @@ public class MediaEditorScreen extends Screen {
     private void initTransform() {
         double minS = MediaDisplayConfig.minScale(), maxS = MediaDisplayConfig.maxScale();
         double maxO = MediaDisplayConfig.maxOffset();
-        int need = 4 * HEADER_STEP + 8 * ROW_STEP + 6 + AnchorSelector.SIZE;
+        int need = 5 * HEADER_STEP + 9 * ROW_STEP + 8 + AnchorSelector.SIZE;
         boolean twoCols = panelH < need;
         int colW = twoCols ? (panelW - 8) / 2 : panelW;
         int x = panelX, y = panelY;
@@ -301,6 +309,12 @@ public class MediaEditorScreen extends Screen {
                 0.5, 1, -180, 180, () -> 0, true, "%.1f", "°");
         y += ROW_STEP + 2;
 
+        header(x, y, "gui.mediadisplay.opacity");
+        y += HEADER_STEP;
+        field(x, y, colW, "", C_TEXT, 0, null, () -> working.opacity * 100.0, v -> working.opacity = (float) (v / 100.0),
+                0.5, 1, 0, 100, () -> 100, false, "%.0f", "%");
+        y += ROW_STEP + 2;
+
         // Punkt zakotwiczenia na całą szerokość panelu, pod kolumnami.
         x = panelX;
         y = Math.max(y, leftBottom);
@@ -313,18 +327,6 @@ public class MediaEditorScreen extends Screen {
         int ix = x + AnchorSelector.SIZE + 8;
         int iw = panelW - AnchorSelector.SIZE - 8;
         info(ix, y + (AnchorSelector.SIZE - 8) / 2, iw, () -> Component.translatable("gui.mediadisplay.anchor." + working.anchor), C_TEXT);
-    }
-
-    private void initLook() {
-        int x = panelX, y = panelY;
-        header(x, y, "gui.mediadisplay.opacity");
-        y += HEADER_STEP;
-        field(x, y, panelW, "", C_TEXT, 0, null, () -> working.opacity * 100.0, v -> working.opacity = (float) (v / 100.0),
-                0.5, 1, 0, 100, () -> 100, false, "%.0f", "%");
-        y += ROW_STEP + 6;
-        header(x, y, "gui.mediadisplay.fullbright");
-        y += HEADER_STEP;
-        info(x, y, panelW, () -> Component.translatable("gui.mediadisplay.fullbright_info"), C_MUTED);
     }
 
     private void initVisibility() {
@@ -1000,9 +1002,17 @@ public class MediaEditorScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        g.fill(0, 0, width, height, 0x55000000);
-        g.fill(winX - 1, winY - 1, winX + winW + 1, winY + winH + 1, C_BORDER);
-        g.fill(winX, winY, winX + winW, winY + winH, C_WINDOW);
+        if (preview.worldView()) { // okienko podglądu przezroczyste – widać w nim świat z kamery edytora
+            int hx0 = preview.left(), hy0 = preview.top();
+            int hx1 = hx0 + preview.width(), hy1 = hy0 + preview.height();
+            fillAround(g, 0, 0, width, height, hx0, hy0, hx1, hy1, 0x55000000);
+            fillAround(g, winX - 1, winY - 1, winX + winW + 1, winY + winH + 1, hx0, hy0, hx1, hy1, C_BORDER);
+            fillAround(g, winX, winY, winX + winW, winY + winH, hx0, hy0, hx1, hy1, C_WINDOW);
+        } else {
+            g.fill(0, 0, width, height, 0x55000000);
+            g.fill(winX - 1, winY - 1, winX + winW + 1, winY + winH + 1, C_BORDER);
+            g.fill(winX, winY, winX + winW, winY + winH, C_WINDOW);
+        }
 
         g.drawString(font, title, winX + 6, winY + 5, C_TEXT, false);
         Component esc = Component.translatable("gui.mediadisplay.esc");
@@ -1059,6 +1069,14 @@ public class MediaEditorScreen extends Screen {
             List<Component> tip = grid.tooltipAt(mouseX, mouseY);
             if (tip != null) g.renderComponentTooltip(font, tip, mouseX, mouseY);
         }
+    }
+
+    /** Prostokąt z dziurą (dziura musi leżeć wewnątrz prostokąta). */
+    private static void fillAround(GuiGraphics g, int x0, int y0, int x1, int y1, int hx0, int hy0, int hx1, int hy1, int color) {
+        g.fill(x0, y0, x1, hy0, color);
+        g.fill(x0, hy1, x1, y1, color);
+        g.fill(x0, hy0, hx0, hy1, color);
+        g.fill(hx1, hy0, x1, hy1, color);
     }
 
     public static String formatSize(long bytes) {

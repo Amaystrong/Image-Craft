@@ -34,16 +34,10 @@ public final class EditorMath {
     }
 
     /**
-     * Zmiana punktu zakotwiczenia bez przeskoku obrazu: przesunięcie kompensuje różnicę,
-     * więc obraz zostaje na miejscu, a zmienia się tylko kierunek dalszego skalowania i środek obrotu.
+     * Zmiana punktu zakotwiczenia: wybrany punkt obrazu trafia w miejsce punktu odniesienia bloku
+     * (z bieżącym przesunięciem), więc obraz przeskakuje. Zmienia się też kierunek dalszego skalowania i środek obrotu.
      */
     public static void changeAnchor(MediaConfig c, int newAnchor) {
-        float newU = (newAnchor % 3) * 0.5f;
-        float newV = 1f - (newAnchor / 3) * 0.5f;
-        Vector3f d = rotation(c).transform(new Vector3f((newU - c.anchorU()) * c.scaleX, (newV - c.anchorV()) * c.scaleY, 0f));
-        c.offsetX += d.x;
-        c.offsetY += d.y;
-        c.offsetZ += d.z;
         c.anchor = newAnchor;
     }
 

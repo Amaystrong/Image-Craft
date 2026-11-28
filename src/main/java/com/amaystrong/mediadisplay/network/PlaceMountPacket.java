@@ -1,5 +1,6 @@
 package com.amaystrong.mediadisplay.network;
 
+import com.amaystrong.mediadisplay.block.MediaMountBlock;
 import com.amaystrong.mediadisplay.block.MediaMountBlockEntity;
 import com.amaystrong.mediadisplay.data.MediaConfig;
 import com.amaystrong.mediadisplay.item.MediaItem;
@@ -45,7 +46,7 @@ public record PlaceMountPacket(BlockPos pos, float baseYaw, int attach, float ba
         if (!level.isLoaded(p.pos) || !level.isInWorldBounds(p.pos) || !level.mayInteract(player, p.pos)) return;
 
         BlockState existing = level.getBlockState(p.pos);
-        if (!existing.isAir()) return; // tylko wolne miejsce
+        if (!MediaMountBlock.canPlaceAt(existing)) return; // tylko wolne miejsce albo woda
 
         ItemStack stack = player.getMainHandItem();
         boolean preset = MediaItem.presetName(stack) != null; // preset zapamiętuje obroty
@@ -53,7 +54,7 @@ public record PlaceMountPacket(BlockPos pos, float baseYaw, int attach, float ba
         MediaLibrary lib = MediaLibrary.get();
         if (config.hasMedia() && (lib == null || lib.get(config.mediaId).isEmpty())) config.mediaId = ""; // materiał usunięty
 
-        if (!level.setBlock(p.pos, ModBlocks.MEDIA_MOUNT.get().defaultBlockState(), 3)) return;
+        if (!level.setBlock(p.pos, ModBlocks.MEDIA_MOUNT.get().stateFor(existing.getFluidState()), 3)) return;
         if (level.getBlockEntity(p.pos) instanceof MediaMountBlockEntity be) {
             be.setConfig(config);
         }
