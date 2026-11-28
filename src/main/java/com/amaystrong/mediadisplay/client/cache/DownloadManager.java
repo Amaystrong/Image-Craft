@@ -70,7 +70,7 @@ public final class DownloadManager {
         }
 
         String key() {
-            return key(entry.id(), thumbnail);
+            return DownloadManager.key(entry.id(), thumbnail);
         }
 
         long expectedSize() {
