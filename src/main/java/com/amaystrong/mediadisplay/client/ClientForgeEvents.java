@@ -4,11 +4,13 @@ import com.amaystrong.mediadisplay.MediaDisplay;
 import com.amaystrong.mediadisplay.block.MediaMountBlockEntity;
 import com.amaystrong.mediadisplay.block.MountTracker;
 import com.amaystrong.mediadisplay.client.cache.DownloadManager;
+import com.amaystrong.mediadisplay.client.gui.MediaEditorScreen;
 import com.amaystrong.mediadisplay.client.texture.MediaTextureManager;
 import com.amaystrong.mediadisplay.media.ClientCatalog;
 import com.amaystrong.mediadisplay.item.MediaItem;
 import com.amaystrong.mediadisplay.network.CopyMountPacket;
 import com.amaystrong.mediadisplay.network.ModNetwork;
+import com.amaystrong.mediadisplay.network.OpenEditorPacket;
 import com.amaystrong.mediadisplay.network.PlaceMountPacket;
 import com.amaystrong.mediadisplay.network.RemoveMountPacket;
 import net.minecraft.client.Minecraft;
@@ -16,7 +18,9 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.ClientChatReceivedEvent;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import net.minecraft.commands.Commands;
 import net.minecraftforge.client.event.InputEvent;
@@ -62,26 +66,39 @@ public final class ClientForgeEvents {
             if (useLatch) return;
             useLatch = true;
             if (target.isPresent()) {
-                // Etap 5: centralny edytor. Na razie tylko informacja.
-                player.displayClientMessage(Component.translatable("message.mediadisplay.editor_soon"), true);
+                // Centralny edytor – serwer najpierw przyznaje blokadę edycji (jeden edytujący na obraz).
+                ModNetwork.CHANNEL.sendToServer(new OpenEditorPacket(target.get().getBlockPos()));
             } else if (player.isShiftKeyDown() && MountRaycast.aimingAtAir(pt)) {
                 // Etap 7: biblioteka.
                 player.displayClientMessage(Component.translatable("message.mediadisplay.library_soon"), true);
             } else {
                 MountRaycast.placement(pt).ifPresent(t ->
-                        ModNetwork.CHANNEL.sendToServer(new PlaceMountPacket(t.pos(), t.baseYaw(), t.attach())));
-            }
-        } else if (event.isPickBlock()) {
-            if (Screen.hasControlDown()) {
-                target.ifPresent(be -> ModNetwork.CHANNEL.sendToServer(new CopyMountPacket(be.getBlockPos())));
+                        ModNetwork.CHANNEL.sendToServer(new PlaceMountPacket(t.pos(), t.baseYaw(), t.attach(), t.basePitch())));
             }
         }
+        // MMB obsługuje onClientTick (vanilla nie wywołuje tego zdarzenia, gdy za obrazem nie ma bloku).
+    }
+
+    /**
+     * CTRL+MMB – kopia obrazu do ekwipunku. Kliknięcia odbieramy przed vanilla, bo vanilla zgłasza „pick block”
+     * tylko wtedy, gdy celownik trafia w blok – a obraz bez bloku za sobą to dla niej powietrze.
+     */
+    private static void handlePickKey(Minecraft mc) {
+        if (mc.screen != null || mc.player == null || !holdingMediaItem(mc.player)) return;
+        boolean clicked = false;
+        while (mc.options.keyPickItem.consumeClick()) clicked = true; // bez vanilla „pick block” z Media Item w ręce
+        if (!clicked || !Screen.hasControlDown()) return;
+        MountRaycast.pick(mc.getFrameTime())
+                .ifPresent(be -> ModNetwork.CHANNEL.sendToServer(new CopyMountPacket(be.getBlockPos())));
     }
 
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getInstance();
+        if (event.phase == TickEvent.Phase.START) {
+            handlePickKey(mc);
+            return;
+        }
         if (!mc.options.keyAttack.isDown()) attackLatch = false;
         if (!mc.options.keyUse.isDown()) useLatch = false;
         DownloadManager.tick();
@@ -94,6 +111,17 @@ public final class ClientForgeEvents {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
         MountOutlineRenderer.render(event.getPoseStack(), event.getCamera(), event.getPartialTick());
         PlacementPreview.render(event.getPoseStack(), event.getCamera(), event.getPartialTick());
+        EditorAxisRenderer.render(event.getPoseStack(), event.getCamera());
+    }
+
+    /** Komunikaty serwera MediaDisplay (import, błędy) trafiają też do linii stanu otwartego edytora. */
+    @SubscribeEvent
+    public static void onChat(ClientChatReceivedEvent event) {
+        if (MediaEditorScreen.current() == null || !(event.getMessage().getContents() instanceof TranslatableContents tc)) return;
+        String key = tc.getKey();
+        if (key.startsWith("message.mediadisplay.") || key.startsWith("error.mediadisplay.")) {
+            MediaEditorScreen.onStatus(event.getMessage());
+        }
     }
 
     @SubscribeEvent
@@ -104,7 +132,7 @@ public final class ClientForgeEvents {
         MediaTextureManager.clear();
     }
 
-    /** Tymczasowo (do czasu GUI z etapu 5): /mdupload <ścieżka do pliku> – import pliku z dysku przez OP. */
+    /** /mdupload <ścieżka do pliku> – import pliku z dysku przez OP bez otwierania edytora. */
     @SubscribeEvent
     public static void onRegisterClientCommands(RegisterClientCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("mdupload")

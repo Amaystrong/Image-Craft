@@ -1,0 +1,310 @@
+package com.amaystrong.mediadisplay.client.gui;
+
+import com.amaystrong.mediadisplay.client.MediaMountRenderer;
+import com.amaystrong.mediadisplay.data.MediaConfig;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
+import org.lwjgl.glfw.GLFW;
+import org.lwjgl.opengl.GL11;
+
+import java.util.Locale;
+
+/**
+ * Podgląd 3D w lewej części edytora: obraz z pełną transformacją, blok mocujący, podłoże, siatka i osie.
+ * Kamerę obraca się przeciągnięciem LPM i przybliża kółkiem – bez zmiany samego obrazu; MMB resetuje widok.
+ */
+public class EditorPreview {
+    private static final float DEFAULT_YAW = -30f;
+    private static final float DEFAULT_PITCH = 20f;
+    /** Głębokość środka sceny w przestrzeni GUI (bezpiecznie wewnątrz zakresu rzutu GUI). */
+    private static final float Z_CENTER = 1000f;
+    private static final Locale PL = Locale.forLanguageTag("pl-PL");
+
+    private float yaw = DEFAULT_YAW;
+    private float pitch = DEFAULT_PITCH;
+    /** Domyślne nachylenie kamery – dla obrazu leżącego płasko patrzymy z góry (z dołu pod sufitem). */
+    private float defaultPitch = DEFAULT_PITCH;
+    private boolean cameraInit;
+    private float zoom = 1f;
+    private boolean showGrid = true;
+    private boolean rotating;
+
+    private float fit = -1f;
+    private final Vector3f center = new Vector3f();
+
+    private int x, y, w, h;
+
+    public void setBounds(int x, int y, int w, int h) {
+        this.x = x;
+        this.y = y;
+        this.w = w;
+        this.h = h;
+    }
+
+    public boolean isInside(double mx, double my) {
+        return mx >= x && mx < x + w && my >= y && my < y + h;
+    }
+
+    private boolean overGridToggle(double mx, double my) {
+        Font font = Minecraft.getInstance().font;
+        int tw = font.width(Component.translatable("gui.mediadisplay.grid"));
+        return mx >= x + w - tw - 6 && mx < x + w && my >= y + h - 12 && my < y + h;
+    }
+
+    public boolean mouseClicked(double mx, double my, int button) {
+        if (!isInside(mx, my)) return false;
+        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+            if (overGridToggle(mx, my)) {
+                showGrid = !showGrid;
+            } else {
+                rotating = true;
+            }
+        } else if (button == GLFW.GLFW_MOUSE_BUTTON_MIDDLE) {
+            yaw = DEFAULT_YAW;
+            pitch = defaultPitch;
+            zoom = 1f;
+        }
+        return true;
+    }
+
+    public boolean mouseDragged(double dx, double dy) {
+        if (!rotating) return false;
+        yaw = Mth.wrapDegrees(yaw + (float) dx * 0.8f);
+        pitch = Mth.clamp(pitch + (float) dy * 0.8f, -89f, 89f);
+        return true;
+    }
+
+    public boolean mouseReleased() {
+        boolean was = rotating;
+        rotating = false;
+        return was;
+    }
+
+    public boolean mouseScrolled(double mx, double my, double delta) {
+        if (!isInside(mx, my)) return false;
+        zoom = Mth.clamp(zoom * (float) Math.pow(1.15, delta), 0.25f, 6f);
+        return true;
+    }
+
+    // ------------------------------------------------------------------ rysowanie
+
+    /**
+     * @param freeze nie dopasowuj kadru (w trakcie przeciągania widać, że obraz rośnie, a nie siatka maleje)
+     */
+    public void render(GuiGraphics g, Font font, MediaConfig c, @Nullable EditorMath.AxisKind active, boolean freeze) {
+        if (!cameraInit) {
+            cameraInit = true;
+            defaultPitch = !c.flat() ? DEFAULT_PITCH : c.attach == MediaConfig.ATTACH_CEILING ? -55f : 55f;
+            pitch = defaultPitch;
+        }
+        g.fill(x, y, x + w, y + h, 0xFF101318);
+        g.fill(x, y, x + w, y + 1, 0xFF2E3440);
+        g.fill(x, y + h - 1, x + w, y + h, 0xFF2E3440);
+        g.fill(x, y, x + 1, y + h, 0xFF2E3440);
+        g.fill(x + w - 1, y, x + w, y + h, 0xFF2E3440);
+
+        // Kadr: obraz + blok mocujący (gdy obraz jest daleko – sam obraz).
+        Vector3f[] corners = {
+                EditorMath.imagePoint(c, 0, 0), EditorMath.imagePoint(c, 1, 0),
+                EditorMath.imagePoint(c, 1, 1), EditorMath.imagePoint(c, 0, 1)};
+        Vector3f imgCenter = EditorMath.imagePoint(c, 0.5f, 0.5f);
+        float halfDiag = (float) Math.sqrt(c.scaleX * c.scaleX + c.scaleY * c.scaleY) * 0.5f;
+        float blockY0 = c.attach == MediaConfig.ATTACH_CEILING ? -1f : 0f;
+        boolean includeBlock = imgCenter.length() < halfDiag * 3f + 6f;
+        Vector3f min = new Vector3f(Float.MAX_VALUE), max = new Vector3f(-Float.MAX_VALUE);
+        for (Vector3f p : corners) {
+            min.min(p);
+            max.max(p);
+        }
+        if (includeBlock) {
+            min.min(new Vector3f(-0.5f, blockY0, -0.5f));
+            max.max(new Vector3f(0.5f, blockY0 + 1f, 0.5f));
+        }
+        Vector3f targetCenter = new Vector3f(min).add(max).mul(0.5f);
+        float radius = Math.max(0.75f, new Vector3f(max).sub(min).length() * 0.5f);
+        float targetFit = Math.min(w, h) * 0.45f / radius;
+        if (fit < 0f) {
+            fit = targetFit;
+            center.set(targetCenter);
+        } else if (!freeze) {
+            fit += (targetFit - fit) * 0.15f;
+            center.lerp(targetCenter, 0.15f);
+        }
+
+        g.flush();
+        RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
+        g.enableScissor(x + 1, y + 1, x + w - 1, y + h - 1);
+
+        PoseStack ps = g.pose();
+        ps.pushPose();
+        ps.translate(x + w / 2f, y + h / 2f, Z_CENTER);
+        float s = fit * zoom;
+        ps.scale(s, -s, s); // oś Y świata w górę ekranu, Z do widza
+        ps.mulPose(Axis.XP.rotationDegrees(pitch));
+        ps.mulPose(Axis.YP.rotationDegrees(yaw));
+        ps.translate(-center.x, -center.y, -center.z);
+        Matrix4f m = new Matrix4f(ps.last().pose());
+        ps.popPose();
+
+        MultiBufferSource.BufferSource buffers = g.bufferSource();
+        VertexConsumer lines = buffers.getBuffer(RenderType.debugQuads());
+
+        // Siatka podłoża (granice bloków) i podłoże, na którym postawiono obraz.
+        if (showGrid) {
+            int n = Mth.clamp((int) Math.ceil(Math.max(Math.abs(center.x), Math.abs(center.z)) + radius) + 1, 2, 16);
+            for (int i = -n; i <= n - 1; i++) {
+                float k = i + 0.5f;
+                line(lines, m, new Vector3f(k, 0, -n + 0.5f), new Vector3f(k, 0, n - 0.5f), 0x33FFFFFF, 1f, 0f);
+                line(lines, m, new Vector3f(-n + 0.5f, 0, k), new Vector3f(n - 0.5f, 0, k), 0x33FFFFFF, 1f, 0f);
+            }
+        }
+        switch (c.attach) {
+            case MediaConfig.ATTACH_FLOOR -> box(lines, m, -0.5f, -1f, -0.5f, 0.5f, 0f, 0.5f, 0x80A0A0A0);
+            case MediaConfig.ATTACH_CEILING -> box(lines, m, -0.5f, 0f, -0.5f, 0.5f, 1f, 0.5f, 0x80A0A0A0);
+            case MediaConfig.ATTACH_WALL -> box(lines, m, -0.5f, 0f, -1.5f, 0.5f, 1f, -0.5f, 0x80A0A0A0);
+            default -> {
+            }
+        }
+        // Blok mocujący.
+        box(lines, m, -0.5f, blockY0, -0.5f, 0.5f, blockY0 + 1f, 0.5f, 0xCC59CCFF);
+
+        // Osie od punktu odniesienia: X czerwona, Y zielona, Z niebieska.
+        Vector3f origin = new Vector3f();
+        if (showGrid) {
+            line(lines, m, origin, new Vector3f(1, 0, 0), 0xFFFF5A5A, 1.5f, 0.5f);
+            line(lines, m, origin, new Vector3f(0, 1, 0), 0xFF5AD25A, 1.5f, 0.5f);
+            line(lines, m, origin, new Vector3f(0, 0, 1), 0xFF5A9BFF, 1.5f, 0.5f);
+        }
+
+        // Wyróżniona oś edytowanego pola – przez punkt zakotwiczenia.
+        Vector3f anchor = EditorMath.anchorPoint(c);
+        if (active != null) {
+            Vector3f d = active.direction(c).mul(active.halfLength(c));
+            line(lines, m, new Vector3f(anchor).sub(d), new Vector3f(anchor).add(d), active.color, 2.5f, 1f);
+        }
+
+        // Obrys obrazu (widoczny także przy kryciu 0% i od tyłu przy jednej stronie).
+        for (int i = 0; i < 4; i++) {
+            line(lines, m, corners[i], corners[(i + 1) % 4], 0x66FFFFFF, 1f, 0.6f);
+        }
+        point(lines, m, anchor, 0xFF4CAF50, 4f);
+
+        // Sam obraz – ten sam typ renderowania co w świecie (pełna jasność).
+        Vector3f normalTip = new Vector3f(EditorMath.rotation(c).transform(new Vector3f(0, 0, 1))).add(anchor);
+        boolean front = transform(m, normalTip).z > transform(m, anchor).z;
+        int alpha = Math.round(c.opacity * 255f);
+        if (alpha > 0 && (front || c.doubleSided)) {
+            ResourceLocation tex = MediaMountRenderer.textureFor(c);
+            VertexConsumer vc = buffers.getBuffer(RenderType.text(tex));
+            Vector4f p00 = transform(m, corners[0]), p10 = transform(m, corners[1]);
+            Vector4f p11 = transform(m, corners[2]), p01 = transform(m, corners[3]);
+            if (front) {
+                quadVertex(vc, p00, 0f, 1f, alpha);
+                quadVertex(vc, p10, 1f, 1f, alpha);
+                quadVertex(vc, p11, 1f, 0f, alpha);
+                quadVertex(vc, p01, 0f, 0f, alpha);
+            } else { // tył nie jest lustrzany
+                quadVertex(vc, p01, 1f, 0f, alpha);
+                quadVertex(vc, p11, 0f, 0f, alpha);
+                quadVertex(vc, p10, 0f, 1f, alpha);
+                quadVertex(vc, p00, 1f, 1f, alpha);
+            }
+        }
+
+        g.flush();
+        RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
+
+        // Opisy osi.
+        if (showGrid) {
+            label(g, font, m, new Vector3f(1.15f, 0, 0), "X", 0xFFFF5A5A);
+            label(g, font, m, new Vector3f(0, 1.15f, 0), "Y", 0xFF5AD25A);
+            label(g, font, m, new Vector3f(0, 0, 1.15f), "Z", 0xFF5A9BFF);
+        }
+        g.disableScissor();
+
+        // Nagłówek i stopka podglądu.
+        g.drawString(font, Component.translatable("gui.mediadisplay.preview"), x + 5, y + 5, 0xFF8E98A6, false);
+        Component fb = Component.translatable("gui.mediadisplay.fullbright");
+        g.drawString(font, fb, x + w - font.width(fb) - 5, y + 5, 0xFFFFD54F, false);
+        String size = Component.translatable("gui.mediadisplay.size",
+                String.format(PL, "%.2f", c.scaleX), String.format(PL, "%.2f", c.scaleY)).getString();
+        g.drawString(font, size, x + 5, y + h - 11, 0xFFE6EAF0, false);
+        Component grid = Component.translatable("gui.mediadisplay.grid");
+        g.drawString(font, grid, x + w - font.width(grid) - 5, y + h - 11, showGrid ? 0xFFE6EAF0 : 0xFF5B6576, false);
+        if (!front && !c.doubleSided) {
+            Component back = Component.translatable("gui.mediadisplay.back_hidden");
+            g.drawCenteredString(font, back, x + w / 2, y + 17, 0xFF8E98A6);
+        }
+    }
+
+    private static Vector4f transform(Matrix4f m, Vector3f p) {
+        return m.transform(new Vector4f(p.x, p.y, p.z, 1f));
+    }
+
+    private static void quadVertex(VertexConsumer vc, Vector4f p, float u, float v, int alpha) {
+        vc.vertex(p.x, p.y, p.z).color(255, 255, 255, alpha).uv(u, v).uv2(LightTexture.FULL_BRIGHT).endVertex();
+    }
+
+    /** Linia jako cienki prostokąt w przestrzeni ekranu (grubość w pikselach GUI). */
+    private static void line(VertexConsumer vc, Matrix4f m, Vector3f a, Vector3f b, int argb, float thickness, float zBias) {
+        Vector4f pa = transform(m, a);
+        Vector4f pb = transform(m, b);
+        float dx = pb.x - pa.x, dy = pb.y - pa.y;
+        float len = (float) Math.sqrt(dx * dx + dy * dy);
+        float half = thickness * 0.5f;
+        float nx, ny;
+        if (len < 1e-4f) {
+            nx = half;
+            ny = 0f;
+        } else {
+            nx = -dy / len * half;
+            ny = dx / len * half;
+        }
+        int al = argb >>> 24, r = (argb >> 16) & 0xFF, gr = (argb >> 8) & 0xFF, bl = argb & 0xFF;
+        vc.vertex(pa.x + nx, pa.y + ny, pa.z + zBias).color(r, gr, bl, al).endVertex();
+        vc.vertex(pa.x - nx, pa.y - ny, pa.z + zBias).color(r, gr, bl, al).endVertex();
+        vc.vertex(pb.x - nx, pb.y - ny, pb.z + zBias).color(r, gr, bl, al).endVertex();
+        vc.vertex(pb.x + nx, pb.y + ny, pb.z + zBias).color(r, gr, bl, al).endVertex();
+    }
+
+    private static void point(VertexConsumer vc, Matrix4f m, Vector3f p, int argb, float size) {
+        Vector4f q = transform(m, p);
+        float h = size * 0.5f;
+        int al = argb >>> 24, r = (argb >> 16) & 0xFF, gr = (argb >> 8) & 0xFF, bl = argb & 0xFF;
+        vc.vertex(q.x - h, q.y - h, q.z + 2f).color(r, gr, bl, al).endVertex();
+        vc.vertex(q.x - h, q.y + h, q.z + 2f).color(r, gr, bl, al).endVertex();
+        vc.vertex(q.x + h, q.y + h, q.z + 2f).color(r, gr, bl, al).endVertex();
+        vc.vertex(q.x + h, q.y - h, q.z + 2f).color(r, gr, bl, al).endVertex();
+    }
+
+    private static void box(VertexConsumer vc, Matrix4f m, float x0, float y0, float z0, float x1, float y1, float z1, int argb) {
+        Vector3f[] p = {
+                new Vector3f(x0, y0, z0), new Vector3f(x1, y0, z0), new Vector3f(x1, y0, z1), new Vector3f(x0, y0, z1),
+                new Vector3f(x0, y1, z0), new Vector3f(x1, y1, z0), new Vector3f(x1, y1, z1), new Vector3f(x0, y1, z1)};
+        for (int i = 0; i < 4; i++) {
+            line(vc, m, p[i], p[(i + 1) % 4], argb, 1f, 0.2f);
+            line(vc, m, p[i + 4], p[(i + 1) % 4 + 4], argb, 1f, 0.2f);
+            line(vc, m, p[i], p[i + 4], argb, 1f, 0.2f);
+        }
+    }
+
+    private static void label(GuiGraphics g, Font font, Matrix4f m, Vector3f p, String text, int color) {
+        Vector4f q = transform(m, p);
+        g.drawString(font, text, Math.round(q.x - font.width(text) / 2f), Math.round(q.y - 4), color, true);
+    }
+}

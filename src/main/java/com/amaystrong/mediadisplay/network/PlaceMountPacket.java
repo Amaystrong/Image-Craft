@@ -18,19 +18,21 @@ import java.util.function.Supplier;
  * Klient → serwer: postaw blok mocujący z konfiguracją trzymanego Media Item.
  *
  * @param baseYaw orientacja bazowa (przód skierowany do stawiającego)
- * @param attach  na czym postawiono (MediaConfig.ATTACH_*): na ścianie obraz przylega do ściany,
- *                na suficie wisi pod nim, na podłodze stoi na ziemi
+ * @param attach    na czym postawiono (MediaConfig.ATTACH_*): na ścianie obraz przylega do ściany
+ * @param basePitch na podłodze −90° (leży płasko, gracz patrzył w dół) albo 0° (stoi);
+ *                  na suficie +90° (płasko, gracz patrzył w górę) albo 0° (wisi)
  */
-public record PlaceMountPacket(BlockPos pos, float baseYaw, int attach) {
+public record PlaceMountPacket(BlockPos pos, float baseYaw, int attach, float basePitch) {
 
     public static void encode(PlaceMountPacket p, FriendlyByteBuf buf) {
         buf.writeBlockPos(p.pos);
         buf.writeFloat(p.baseYaw);
         buf.writeVarInt(p.attach);
+        buf.writeFloat(p.basePitch);
     }
 
     public static PlaceMountPacket decode(FriendlyByteBuf buf) {
-        return new PlaceMountPacket(buf.readBlockPos(), buf.readFloat(), buf.readVarInt());
+        return new PlaceMountPacket(buf.readBlockPos(), buf.readFloat(), buf.readVarInt(), buf.readFloat());
     }
 
     public static void handle(PlaceMountPacket p, Supplier<NetworkEvent.Context> ctx) {
@@ -43,7 +45,7 @@ public record PlaceMountPacket(BlockPos pos, float baseYaw, int attach) {
         if (!existing.isAir()) return; // tylko wolne miejsce
 
         ItemStack stack = player.getMainHandItem();
-        MediaConfig config = MediaItem.getConfig(stack).copyForPlacement(p.baseYaw, p.attach).sanitize();
+        MediaConfig config = MediaItem.getConfig(stack).copyForPlacement(p.baseYaw, p.attach, p.basePitch).sanitize();
 
         if (!level.setBlock(p.pos, ModBlocks.MEDIA_MOUNT.get().defaultBlockState(), 3)) return;
         if (level.getBlockEntity(p.pos) instanceof MediaMountBlockEntity be) {

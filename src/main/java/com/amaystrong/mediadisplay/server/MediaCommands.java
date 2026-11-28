@@ -146,14 +146,7 @@ public final class MediaCommands {
     public static MediaConfig defaultConfigFor(MediaEntry e) {
         MediaConfig c = new MediaConfig();
         c.mediaId = e.id();
-        float aspect = (float) e.width() / Math.max(1, e.height());
-        if (aspect >= 1f) {
-            c.scaleX = 2f;
-            c.scaleY = 2f / aspect;
-        } else {
-            c.scaleY = 2f;
-            c.scaleX = 2f * aspect;
-        }
+        c.applyDefaultSize(e.width(), e.height());
         return c.sanitize();
     }
 

@@ -18,8 +18,10 @@ public final class MediaConfig {
 
     /** Sposób postawienia (wyznaczany przy stawianiu, nie przez edycję). */
     public static final int ATTACH_AIR = 0, ATTACH_FLOOR = 1, ATTACH_WALL = 2, ATTACH_CEILING = 3;
-    /** Kotwica „góra-środek” – domyślna dla obrazów zawieszonych pod sufitem. */
+    /** Kotwica „góra-środek” – domyślna dla starszych obrazów zawieszonych pionowo pod sufitem. */
     public static final int ANCHOR_TOP_CENTER = 1;
+    /** Kotwica „środek obrazu” – domyślna dla obrazów leżących płasko na podłodze lub suficie. */
+    public static final int ANCHOR_CENTER = 4;
 
     /** Rodzaj źródła – na przyszłość (filmy). */
     public String sourceType = "image";
@@ -40,8 +42,13 @@ public final class MediaConfig {
 
     /** Orientacja bazowa wyznaczana przy stawianiu (stopnie wokół osi Y świata). */
     public float baseYaw;
-    /** Na czym postawiono: powietrze, podłoga, ściana (obraz przylega do ściany), sufit (obraz wisi). */
+    /** Na czym postawiono: powietrze, podłoga, ściana (obraz przylega do ściany), sufit. */
     public int attach = ATTACH_AIR;
+    /**
+     * Pochylenie bazowe (stopnie wokół osi X po orientacji bazowej), wyznaczane przy stawianiu:
+     * −90 – obraz leży płasko na podłodze (góra obrazu od stawiającego), +90 – płasko na suficie, 0 – pionowo.
+     */
+    public float basePitch;
 
     public int anchor = ANCHOR_DEFAULT;
     /** 0..1 */
@@ -49,6 +56,31 @@ public final class MediaConfig {
     public boolean doubleSided = true;
     /** 1..256 bloków */
     public int renderRange = 64;
+
+    /** Obraz leży płasko (na podłodze albo na suficie). */
+    public boolean flat() {
+        return Math.abs(basePitch) > 45f;
+    }
+
+    /**
+     * Dozwolone pochylenie bazowe dla sposobu postawienia: na podłodze −90° (płasko) albo 0° (stoi),
+     * na suficie +90° (płasko) albo 0° (wisi), w pozostałych przypadkach 0°.
+     */
+    public static float validBasePitch(int attach, float requested) {
+        if (attach == ATTACH_FLOOR) return requested < -45f ? -90f : 0f;
+        if (attach == ATTACH_CEILING) return requested > 45f ? 90f : 0f;
+        return 0f;
+    }
+
+    /** Domyślny punkt zakotwiczenia dla sposobu postawienia. */
+    public static int defaultAnchorFor(int attach, float basePitch) {
+        if (Math.abs(basePitch) > 45f) return ANCHOR_CENTER;
+        return attach == ATTACH_CEILING ? ANCHOR_TOP_CENTER : ANCHOR_DEFAULT;
+    }
+
+    public int defaultAnchor() {
+        return defaultAnchorFor(attach, basePitch);
+    }
 
     public boolean hasMedia() {
         return !mediaId.isEmpty();
@@ -64,6 +96,18 @@ public final class MediaConfig {
         return 1f - (anchor / 3) * 0.5f;
     }
 
+    /** Domyślny rozmiar dla materiału: proporcje obrazu, dłuższy bok 2 bloki. */
+    public void applyDefaultSize(int width, int height) {
+        float aspect = (float) Math.max(1, width) / Math.max(1, height);
+        if (aspect >= 1f) {
+            scaleX = 2f;
+            scaleY = 2f / aspect;
+        } else {
+            scaleY = 2f;
+            scaleX = 2f * aspect;
+        }
+    }
+
     public MediaConfig copy() {
         MediaConfig c = new MediaConfig();
         c.load(save(new CompoundTag()));
@@ -71,15 +115,17 @@ public final class MediaConfig {
     }
 
     /** Konfiguracja do ponownego postawienia: ręczne obroty X/Y/Z wracają do 0°, orientacja od nowa. */
-    public MediaConfig copyForPlacement(float newBaseYaw, int newAttach) {
+    public MediaConfig copyForPlacement(float newBaseYaw, int newAttach, float newBasePitch) {
         MediaConfig c = copy();
+        boolean defaultAnchor = anchor == defaultAnchor();
         c.rotX = 0f;
         c.rotY = 0f;
         c.rotZ = 0f;
         c.baseYaw = newBaseYaw;
         c.attach = newAttach;
-        if (newAttach == ATTACH_CEILING && c.anchor == ANCHOR_DEFAULT) {
-            c.anchor = ANCHOR_TOP_CENTER; // pod sufitem obraz wisi i rośnie w dół
+        c.basePitch = validBasePitch(newAttach, newBasePitch);
+        if (defaultAnchor) {
+            c.anchor = c.defaultAnchor(); // np. płasko na podłodze obraz leży środkiem na klikniętym bloku
         }
         return c;
     }
@@ -98,6 +144,7 @@ public final class MediaConfig {
         rotY = wrap(rotY);
         rotZ = wrap(rotZ);
         baseYaw = wrap(baseYaw);
+        basePitch = Mth.clamp(wrap(basePitch), -90f, 90f);
         anchor = Mth.clamp(anchor, 0, 8);
         attach = Mth.clamp(attach, ATTACH_AIR, ATTACH_CEILING);
         opacity = clampFinite(opacity, 0f, 1f, 1f);
@@ -134,6 +181,7 @@ public final class MediaConfig {
         t.putFloat("ry", rotY);
         t.putFloat("rz", rotZ);
         t.putFloat("yaw", baseYaw);
+        t.putFloat("pitch", basePitch);
         t.putInt("attach", attach);
         t.putInt("anchor", anchor);
         t.putFloat("opacity", opacity);
@@ -155,6 +203,7 @@ public final class MediaConfig {
         rotY = t.getFloat("ry");
         rotZ = t.getFloat("rz");
         baseYaw = t.getFloat("yaw");
+        basePitch = t.getFloat("pitch"); // brak klucza (starsze obrazy) = pionowo
         attach = t.getInt("attach");
         anchor = t.contains("anchor") ? t.getInt("anchor") : ANCHOR_DEFAULT;
         opacity = t.contains("opacity") ? t.getFloat("opacity") : 1f;

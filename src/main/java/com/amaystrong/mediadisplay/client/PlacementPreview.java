@@ -35,7 +35,7 @@ public final class PlacementPreview {
         Optional<MountRaycast.PlacementTarget> target = MountRaycast.placement(partialTick);
         if (target.isEmpty()) return;
         MountRaycast.PlacementTarget t = target.get();
-        MediaConfig config = MediaItem.getConfig(player.getMainHandItem()).copyForPlacement(t.baseYaw(), t.attach()).sanitize();
+        MediaConfig config = MediaItem.getConfig(player.getMainHandItem()).copyForPlacement(t.baseYaw(), t.attach(), t.basePitch()).sanitize();
 
         BlockPos pos = t.pos();
         Vec3 cam = camera.getPosition();

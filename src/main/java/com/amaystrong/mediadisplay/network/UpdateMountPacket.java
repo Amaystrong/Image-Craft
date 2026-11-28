@@ -2,6 +2,8 @@ package com.amaystrong.mediadisplay.network;
 
 import com.amaystrong.mediadisplay.block.MediaMountBlockEntity;
 import com.amaystrong.mediadisplay.data.MediaConfig;
+import com.amaystrong.mediadisplay.server.EditLocks;
+import com.amaystrong.mediadisplay.server.MediaLibrary;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
@@ -26,10 +28,18 @@ public record UpdateMountPacket(BlockPos pos, MediaConfig config) {
         if (player == null || !ModNetwork.inEditRange(player, p.pos)) return;
         MediaMountBlockEntity be = ModNetwork.mountAt(player, p.pos);
         if (be == null || !player.level().mayInteract(player, p.pos)) return;
-        // TODO etap 6: tylko gracz posiadający blokadę edycji tego wystąpienia.
+        if (!EditLocks.holds(player, p.pos)) return; // tylko gracz z blokadą edycji
+        EditLocks.touch(player, p.pos);
         MediaConfig incoming = p.config.sanitize();
-        // Orientacja bazowa jest wyznaczana tylko przy stawianiu.
+        // Orientacja bazowa i sposób postawienia są wyznaczane tylko przy stawianiu.
         incoming.baseYaw = be.getConfig().baseYaw;
+        incoming.attach = be.getConfig().attach;
+        incoming.basePitch = be.getConfig().basePitch;
+        // Źródło musi istnieć w bibliotece serwera.
+        MediaLibrary lib = MediaLibrary.get();
+        if (incoming.hasMedia() && (lib == null || lib.get(incoming.mediaId).isEmpty())) {
+            incoming.mediaId = be.getConfig().mediaId;
+        }
         be.setConfig(incoming);
     }
 }
