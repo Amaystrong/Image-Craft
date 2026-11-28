@@ -2,6 +2,7 @@ package com.amaystrong.mediadisplay.client;
 
 import com.amaystrong.mediadisplay.MediaDisplay;
 import com.amaystrong.mediadisplay.block.MediaMountBlockEntity;
+import com.amaystrong.mediadisplay.client.texture.MediaTextureManager;
 import com.amaystrong.mediadisplay.data.MediaConfig;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -25,6 +26,7 @@ import org.joml.Vector3f;
  */
 public class MediaMountRenderer implements BlockEntityRenderer<MediaMountBlockEntity> {
     public static final ResourceLocation NO_MEDIA = MediaDisplay.id("textures/misc/no_media.png");
+    public static final ResourceLocation LOADING = MediaDisplay.id("textures/misc/loading.png");
 
     public MediaMountRenderer(BlockEntityRendererProvider.Context ctx) {}
 
@@ -33,7 +35,13 @@ public class MediaMountRenderer implements BlockEntityRenderer<MediaMountBlockEn
         MediaConfig c = be.getConfig();
         if (c.opacity <= 0f) return;
 
-        ResourceLocation texture = NO_MEDIA; // etap 2: tekstura z lokalnego cache wg c.mediaId
+        ResourceLocation texture = NO_MEDIA;
+        if (c.hasMedia()) {
+            // Pełny obraz z cache; do tego czasu miniatura, a bez niej plansza „pobieranie”.
+            ResourceLocation full = MediaTextureManager.get(c.mediaId);
+            if (full == null) full = MediaTextureManager.getThumbnail(c.mediaId);
+            texture = full != null ? full : LOADING;
+        }
 
         pose.pushPose();
         // Punkt odniesienia: środek dolnej ściany bloku mocującego.

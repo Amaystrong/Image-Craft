@@ -30,6 +30,7 @@ public class MediaDisplay {
         ModCreativeTabs.TABS.register(modBus);
         ModNetwork.register();
         ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, MediaDisplayConfig.SERVER_SPEC);
+        ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, MediaDisplayConfig.CLIENT_SPEC);
     }
 
     public static ResourceLocation id(String path) {
