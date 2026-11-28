@@ -1,0 +1,17 @@
+{
+  "item.mediadisplay.media_item": "Media Item",
+  "block.mediadisplay.media_mount": "Mocowanie multimediów",
+  "itemGroup.mediadisplay": "MediaDisplay",
+  "tooltip.mediadisplay.empty": "Brak multimediów",
+  "tooltip.mediadisplay.media": "Materiał: %s…",
+  "tooltip.mediadisplay.size": "Rozmiar w świecie: %s × %s bl.",
+  "tooltip.mediadisplay.range": "Zasięg renderowania: %s bl.",
+  "tooltip.mediadisplay.sides.one": "Widoczność: jedna strona",
+  "tooltip.mediadisplay.sides.two": "Widoczność: dwie strony",
+  "tooltip.mediadisplay.opacity": "Krycie: %s%%",
+  "tooltip.mediadisplay.fullbright": "Fullbright: aktywny",
+  "message.mediadisplay.inventory_full": "Brak miejsca w ekwipunku – kopia nie została utworzona",
+  "message.mediadisplay.copied": "Skopiowano multimedia do ekwipunku",
+  "message.mediadisplay.editor_soon": "Edytor pojawi się w kolejnym etapie",
+  "message.mediadisplay.library_soon": "Biblioteka pojawi się w kolejnym etapie"
+}

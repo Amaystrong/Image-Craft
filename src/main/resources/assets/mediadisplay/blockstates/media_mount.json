@@ -1,0 +1,5 @@
+{
+  "variants": {
+    "": { "model": "mediadisplay:block/media_mount" }
+  }
+}
