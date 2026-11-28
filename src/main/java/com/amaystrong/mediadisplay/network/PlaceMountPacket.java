@@ -4,6 +4,8 @@ import com.amaystrong.mediadisplay.block.MediaMountBlockEntity;
 import com.amaystrong.mediadisplay.data.MediaConfig;
 import com.amaystrong.mediadisplay.item.MediaItem;
 import com.amaystrong.mediadisplay.registry.ModBlocks;
+import com.amaystrong.mediadisplay.server.MediaLibrary;
+import com.amaystrong.mediadisplay.server.PacketLimiter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerLevel;
@@ -37,7 +39,8 @@ public record PlaceMountPacket(BlockPos pos, float baseYaw, int attach, float ba
 
     public static void handle(PlaceMountPacket p, Supplier<NetworkEvent.Context> ctx) {
         ServerPlayer player = ctx.get().getSender();
-        if (player == null || !ModNetwork.holdsMediaItem(player) || !ModNetwork.inEditRange(player, p.pos)) return;
+        if (player == null || !PacketLimiter.allow(player, PacketLimiter.Kind.ACTION)) return;
+        if (!ModNetwork.holdsMediaItem(player) || !ModNetwork.inEditRange(player, p.pos)) return;
         ServerLevel level = player.serverLevel();
         if (!level.isLoaded(p.pos) || !level.isInWorldBounds(p.pos) || !level.mayInteract(player, p.pos)) return;
 
@@ -45,7 +48,10 @@ public record PlaceMountPacket(BlockPos pos, float baseYaw, int attach, float ba
         if (!existing.isAir()) return; // tylko wolne miejsce
 
         ItemStack stack = player.getMainHandItem();
-        MediaConfig config = MediaItem.getConfig(stack).copyForPlacement(p.baseYaw, p.attach, p.basePitch).sanitize();
+        boolean preset = MediaItem.presetName(stack) != null; // preset zapamiętuje obroty
+        MediaConfig config = MediaItem.getConfig(stack).copyForPlacement(p.baseYaw, p.attach, p.basePitch, preset).sanitize();
+        MediaLibrary lib = MediaLibrary.get();
+        if (config.hasMedia() && (lib == null || lib.get(config.mediaId).isEmpty())) config.mediaId = ""; // materiał usunięty
 
         if (!level.setBlock(p.pos, ModBlocks.MEDIA_MOUNT.get().defaultBlockState(), 3)) return;
         if (level.getBlockEntity(p.pos) instanceof MediaMountBlockEntity be) {

@@ -23,8 +23,8 @@ Gotowy plik: `build/libs/mediadisplay-<wersja>.jar`. Każdy push buduje jar w Gi
 | 3. Interakcje | Podgląd stawiania, obrysy, odporność, brak efektów | gotowe |
 | 4. Transformacje | Skala, przesunięcie, obrót, pivot, alfa, strony, culling | gotowe |
 | 5. GUI | Centralny edytor, DragNumberField, zakładki, historia | gotowe |
-| 6. Multiplayer | Blokady, autozapis, synchronizacja | blokady i autozapis gotowe |
-| 7. Biblioteka | Kopiowanie, tooltip, import OP, zaznaczanie, usuwanie | – |
+| 6. Multiplayer | Blokady, autozapis, synchronizacja, kontrola serwerowa | gotowe |
+| 7. Biblioteka | Kopiowanie, tooltip, import OP, zaznaczanie, usuwanie | gotowe |
 | 8. GIF i testy | Synchronizacja czasu, optymalizacja, testy łącza | – |
 
 ## Stawianie
@@ -42,6 +42,25 @@ zakładki po prawej. Pola liczbowe: przeciąganie LPM w lewo/prawo (ALT 0,1×, S
 wpis, MMB – reset, ESC w trakcie przeciągania – anulowanie. CTRL+Z / CTRL+SHIFT+Z – 10 operacji, historia znika po
 zamknięciu. CTRL+V – link, plik albo obraz ze schowka (tylko OP). Autozapis do 20 razy na sekundę.
 
+## Biblioteka
+
+SHIFT+PPM w powietrze z Media Item w ręce albo zakładka *Biblioteka* w edytorze. Miniatury z nazwami, powiększony
+podgląd po najechaniu (nazwa, format, rozdzielczość, rozmiar, autor importu, data), wyszukiwanie, filtr formatu,
+sortowanie, widoki: Wszystkie, Ulubione, Ostatnie, Presety, Foldery. Ulubione i ostatnio używane są osobiste (dla
+tego serwera), foldery wspólne. CTRL+klik – wybór/odznaczenie, SHIFT+klik – zakres, CTRL+A – wszystko,
+dwuklik – użyj.
+
+- *Do ręki* – podmienia obraz w trzymanym Media Item (każdy gracz); z edytora *Użyj w obrazie*.
+- *Do ekwipunku* – nowe Media Itemy (tryb kreatywny albo OP).
+- Presety – w edytorze *Zapisz jako preset*: materiał + skala, obroty, przesunięcia, krycie, punkt zakotwiczenia.
+  Wspólne dla serwera; usuwa autor albo OP. Preset postawiony z ręki zachowuje obroty.
+- OP: import (link, plik, schowek), *Folder…*, *Zmień nazwę*, *Usuń z serwera* (bez potwierdzenia, bez cofania).
+  Usunięcie: znikają wystąpienia w świecie (w niezaładowanych chunkach przy wczytaniu), kopie w ekwipunkach
+  zamieniają się w pusty Media Item (gracze offline – przy wejściu), powiązane presety, pobrania i cache klientów
+  (plik współdzielony z innym serwerem zostaje).
+
+Serwer ogranicza tempo pakietów od gracza i odsyła edytorowi poprawioną konfigurację, gdy zmiana wychodzi poza limity.
+
 ## Komendy
 
 - `/mediadisplay import <url>` – OP: import obrazu z bezpośredniego linku do biblioteki serwera
@@ -51,5 +70,5 @@ zamknięciu. CTRL+V – link, plik albo obraz ze schowka (tylko OP). Autozapis d
 
 ## Pliki
 
-- Serwer: `world/mediadisplay/` (`files/`, `thumbnails/`, `library.json`), limity w `world/serverconfig/mediadisplay-server.toml`
-- Klient: `mediadisplay/cache/` w folderze instancji, ustawienia w `config/mediadisplay-client.toml`
+- Serwer: `world/mediadisplay/` (`files/`, `thumbnails/`, `library.json`, `presets.json`), limity w `world/serverconfig/mediadisplay-server.toml`
+- Klient: `mediadisplay/cache/` w folderze instancji (ulubione i ostatnie w `cache/servers/`), ustawienia w `config/mediadisplay-client.toml`

@@ -22,6 +22,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -208,6 +209,75 @@ public final class ClientCache {
             total -= en.getValue().size;
             INDEX.remove(en.getKey());
             dirty = true;
+        }
+    }
+
+    /**
+     * Materiały trwale usunięte z biblioteki bieżącego serwera: plik znika z cache, chyba że potrzebuje go
+     * inny serwer tej instancji (wtedy tylko przestaje być przypisany do tego serwera).
+     */
+    public static synchronized void forgetForCurrentServer(Collection<String> ids) {
+        if (isLocalWorld() || ids.isEmpty()) return;
+        ensureLoaded();
+        String key = currentServerKey();
+        for (String id : ids) {
+            Info info = INDEX.get(id);
+            if (info != null) {
+                info.servers.remove(key);
+                dirty = true;
+                if (!info.servers.isEmpty()) continue; // współdzielony z innym serwerem – zostaje
+                INDEX.remove(id);
+                deleteQuietly(fileFor(id, formatOf(info)));
+            }
+            deleteQuietly(thumbnailFor(id));
+            deleteQuietly(partFor(id, false));
+            deleteQuietly(partFor(id, true));
+        }
+        save();
+    }
+
+    /**
+     * Pełny katalog serwera po wejściu: pliki przypisane do tego serwera, których już w nim nie ma
+     * (usunięte, gdy gracz był offline), są zwalniane; pliki z cache używane przez ten serwer – przypisywane do niego.
+     */
+    public static synchronized void syncCurrentServer(Set<String> catalogIds) {
+        if (isLocalWorld()) return;
+        ensureLoaded();
+        String key = currentServerKey();
+        List<String> gone = new ArrayList<>();
+        for (Map.Entry<String, Info> en : INDEX.entrySet()) {
+            boolean inCatalog = catalogIds.contains(en.getKey());
+            if (inCatalog && en.getValue().servers.add(key)) dirty = true;
+            if (!inCatalog && en.getValue().servers.contains(key)) gone.add(en.getKey());
+        }
+        if (!gone.isEmpty()) forgetForCurrentServer(gone);
+        else save();
+    }
+
+    /** Nowe materiały serwera, które są już w cache (np. z innego serwera) – przypisanie do tego serwera. */
+    public static synchronized void claimForCurrentServer(Collection<String> ids) {
+        if (isLocalWorld()) return;
+        ensureLoaded();
+        String key = currentServerKey();
+        for (String id : ids) {
+            Info info = INDEX.get(id);
+            if (info != null && info.servers.add(key)) dirty = true;
+        }
+        save();
+    }
+
+    private static MediaFormat formatOf(Info info) {
+        try {
+            return MediaFormat.valueOf(info.format);
+        } catch (IllegalArgumentException | NullPointerException ex) {
+            return MediaFormat.PNG;
+        }
+    }
+
+    private static void deleteQuietly(Path p) {
+        try {
+            Files.deleteIfExists(p);
+        } catch (IOException ignored) {
         }
     }
 

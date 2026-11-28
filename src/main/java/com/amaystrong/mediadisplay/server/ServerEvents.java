@@ -10,7 +10,7 @@ import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.event.server.ServerStartingEvent;
+import net.minecraftforge.event.server.ServerAboutToStartEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -25,17 +25,22 @@ public final class ServerEvents {
 
     private ServerEvents() {}
 
+    /** Przed wczytaniem chunków spawnu – wystąpienia usuniętych materiałów są wtedy już rozpoznawane. */
     @SubscribeEvent
-    public static void onServerStarting(ServerStartingEvent event) {
+    public static void onServerAboutToStart(ServerAboutToStartEvent event) {
         MediaLibrary.start(event.getServer());
+        PresetLibrary.start(event.getServer());
     }
 
     @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent event) {
         MediaLibrary.stop();
+        PresetLibrary.stop();
         ServerTransfer.clear();
         UploadManager.clear();
         EditLocks.clear();
+        PacketLimiter.clear();
+        ServerMounts.clear();
     }
 
     @SubscribeEvent
@@ -48,24 +53,29 @@ public final class ServerEvents {
     public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         EditLocks.sendAll(player);
+        LibraryPurge.cleanOnLogin(player); // kopie materiałów usuniętych, gdy gracz był offline
         MediaLibrary lib = MediaLibrary.get();
         if (lib == null) return;
         List<MediaEntry> all = lib.entries();
         PacketDistributor.PacketTarget target = PacketDistributor.PLAYER.with(() -> player);
+        // Ostatnia strona („complete”) pozwala klientowi zwolnić cache materiałów usuniętych pod jego nieobecność.
         if (all.isEmpty()) {
-            ModNetwork.CHANNEL.send(target, new CatalogSyncPacket(true, List.of()));
-            return;
+            ModNetwork.CHANNEL.send(target, new CatalogSyncPacket(true, List.of(), List.of(), true));
+        } else {
+            for (int i = 0; i < all.size(); i += CATALOG_PAGE) {
+                int end = Math.min(all.size(), i + CATALOG_PAGE);
+                ModNetwork.CHANNEL.send(target, new CatalogSyncPacket(i == 0, List.copyOf(all.subList(i, end)), List.of(), end == all.size()));
+            }
         }
-        for (int i = 0; i < all.size(); i += CATALOG_PAGE) {
-            List<MediaEntry> page = all.subList(i, Math.min(all.size(), i + CATALOG_PAGE));
-            ModNetwork.CHANNEL.send(target, new CatalogSyncPacket(i == 0, List.copyOf(page)));
-        }
+        PresetLibrary presets = PresetLibrary.get();
+        if (presets != null) presets.sendAll(player);
     }
 
     @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         ServerTransfer.forget(event.getEntity().getUUID());
         UploadManager.forget(event.getEntity().getUUID());
+        PacketLimiter.forget(event.getEntity().getUUID());
         if (event.getEntity() instanceof ServerPlayer player) EditLocks.releaseAll(player.server, player.getUUID());
     }
 
@@ -88,6 +98,7 @@ public final class ServerEvents {
         MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
         if (server == null) return;
         ServerTransfer.tick(server);
+        ServerMounts.tick(server);
         if (server.getTickCount() % 20 == 0) EditLocks.tick(server);
     }
 }

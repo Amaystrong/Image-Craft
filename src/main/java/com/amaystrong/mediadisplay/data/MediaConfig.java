@@ -108,19 +108,76 @@ public final class MediaConfig {
         }
     }
 
+    /**
+     * Zmiana materiału z zachowaniem reszty konfiguracji. Bez wcześniejszego materiału – rozmiar domyślny;
+     * przy blokadzie proporcji wysokość dopasowuje się do nowego obrazu (szerokość bez zmian).
+     */
+    public void switchMedia(String newMediaId, int width, int height) {
+        boolean hadMedia = hasMedia();
+        mediaId = newMediaId;
+        sourceType = "image";
+        if (!hadMedia) {
+            applyDefaultSize(width, height);
+            return;
+        }
+        if (!lockAspect) return;
+        float min = (float) MediaDisplayConfig.minScale();
+        float max = (float) MediaDisplayConfig.maxScale();
+        float r = (float) Math.max(1, height) / Math.max(1, width);
+        float sx = scaleX;
+        float sy = sx * r;
+        if (sy > max) {
+            sy = max;
+            sx = sy / r;
+        }
+        if (sy < min) {
+            sy = min;
+            sx = sy / r;
+        }
+        scaleX = Mth.clamp(sx, min, max);
+        scaleY = Mth.clamp(sy, min, max);
+    }
+
+    /** Ustawienia presetu (bez orientacji bazowej i sposobu postawienia – te wynikają z miejsca). */
+    public void applyPreset(MediaConfig p) {
+        float yaw = baseYaw, pitch = basePitch;
+        int att = attach;
+        boolean defaultAnchor = p.anchor == p.defaultAnchor();
+        load(p.save(new CompoundTag()));
+        baseYaw = yaw;
+        basePitch = pitch;
+        attach = att;
+        if (defaultAnchor) anchor = defaultAnchor(); // „domyślny” punkt – domyślny dla tego miejsca
+    }
+
+    /** Konfiguracja do zapisania w presecie: bez orientacji bazowej i sposobu postawienia. */
+    public MediaConfig forPreset() {
+        MediaConfig c = copy();
+        c.baseYaw = 0f;
+        c.basePitch = 0f;
+        c.attach = ATTACH_AIR;
+        if (anchor == defaultAnchor()) c.anchor = ANCHOR_DEFAULT; // domyślny punkt zostaje „domyślny” w nowym miejscu
+        return c;
+    }
+
     public MediaConfig copy() {
         MediaConfig c = new MediaConfig();
         c.load(save(new CompoundTag()));
         return c;
     }
 
-    /** Konfiguracja do ponownego postawienia: ręczne obroty X/Y/Z wracają do 0°, orientacja od nowa. */
-    public MediaConfig copyForPlacement(float newBaseYaw, int newAttach, float newBasePitch) {
+    /**
+     * Konfiguracja do ponownego postawienia: orientacja od nowa, ręczne obroty X/Y/Z wracają do 0°
+     * (poza presetem, który zapamiętuje obroty).
+     */
+    public MediaConfig copyForPlacement(float newBaseYaw, int newAttach, float newBasePitch, boolean keepRotations) {
         MediaConfig c = copy();
         boolean defaultAnchor = anchor == defaultAnchor();
-        c.rotX = 0f;
-        c.rotY = 0f;
-        c.rotZ = 0f;
+        if (!keepRotations) {
+            c.rotX = 0f;
+            c.rotY = 0f;
+            c.rotZ = 0f;
+        }
         c.baseYaw = newBaseYaw;
         c.attach = newAttach;
         c.basePitch = validBasePitch(newAttach, newBasePitch);

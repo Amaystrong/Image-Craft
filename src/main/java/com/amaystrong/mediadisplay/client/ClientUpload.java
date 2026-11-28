@@ -1,7 +1,7 @@
 package com.amaystrong.mediadisplay.client;
 
 import com.amaystrong.mediadisplay.MediaDisplayConfig;
-import com.amaystrong.mediadisplay.client.gui.MediaEditorScreen;
+import com.amaystrong.mediadisplay.client.gui.StatusLine;
 import com.amaystrong.mediadisplay.media.ClientCatalog;
 import com.amaystrong.mediadisplay.media.MediaFormat;
 import com.amaystrong.mediadisplay.media.MediaProbe;
@@ -41,11 +41,11 @@ public final class ClientUpload {
         return d == null || d.length == 0 ? 1f : (float) sent / d.length;
     }
 
-    /** Komunikat w czacie/pasku akcji i w linii stanu otwartego edytora. */
+    /** Komunikat w czacie/pasku akcji i w linii stanu okien MediaDisplay. */
     private static void say(Component message, boolean overlay) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player != null) mc.player.displayClientMessage(message, overlay);
-        MediaEditorScreen.onStatus(message);
+        StatusLine.post(message);
     }
 
     /** @return skrót SHA-256 pliku, gdy przesyłanie ruszyło albo plik już jest w bibliotece; inaczej null */

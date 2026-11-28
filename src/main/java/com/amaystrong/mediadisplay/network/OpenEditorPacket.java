@@ -2,6 +2,7 @@ package com.amaystrong.mediadisplay.network;
 
 import com.amaystrong.mediadisplay.block.MediaMountBlockEntity;
 import com.amaystrong.mediadisplay.server.EditLocks;
+import com.amaystrong.mediadisplay.server.PacketLimiter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
@@ -24,7 +25,8 @@ public record OpenEditorPacket(BlockPos pos) {
 
     public static void handle(OpenEditorPacket p, Supplier<NetworkEvent.Context> ctx) {
         ServerPlayer player = ctx.get().getSender();
-        if (player == null || !ModNetwork.holdsMediaItem(player) || !ModNetwork.inEditRange(player, p.pos)) return;
+        if (player == null || !PacketLimiter.allow(player, PacketLimiter.Kind.ACTION)) return;
+        if (!ModNetwork.holdsMediaItem(player) || !ModNetwork.inEditRange(player, p.pos)) return;
         MediaMountBlockEntity be = ModNetwork.mountAt(player, p.pos);
         if (be == null || !player.level().mayInteract(player, p.pos)) return;
         String holder = EditLocks.tryAcquire(player, p.pos);

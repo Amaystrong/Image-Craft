@@ -3,11 +3,13 @@ package com.amaystrong.mediadisplay.item;
 import com.amaystrong.mediadisplay.data.MediaConfig;
 import com.amaystrong.mediadisplay.media.ClientCatalog;
 import com.amaystrong.mediadisplay.media.MediaEntry;
+import com.amaystrong.mediadisplay.server.MediaLibrary;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -28,6 +30,7 @@ import java.util.function.Consumer;
  */
 public class MediaItem extends Item {
     private static final String TAG = "Media";
+    private static final String PRESET_TAG = "Preset";
 
     public MediaItem() {
         super(new Item.Properties().stacksTo(1));
@@ -49,6 +52,46 @@ public class MediaItem extends Item {
         return tag != null && tag.contains(TAG);
     }
 
+    /** Nazwa presetu, z którego pochodzi konfiguracja (preset zapamiętuje obroty przy stawianiu). */
+    @Nullable
+    public static String presetName(ItemStack stack) {
+        CompoundTag tag = stack.getTag();
+        return tag != null && tag.contains(PRESET_TAG) ? tag.getString(PRESET_TAG) : null;
+    }
+
+    public static ItemStack withPreset(ItemStack stack, MediaConfig config, String presetName) {
+        withConfig(stack, config);
+        stack.getOrCreateTag().putString(PRESET_TAG, presetName);
+        return stack;
+    }
+
+    public static void clearPreset(ItemStack stack) {
+        CompoundTag tag = stack.getTag();
+        if (tag != null) tag.remove(PRESET_TAG);
+    }
+
+    /** Materiał usunięty z biblioteki: kopia zamienia się w pusty Media Item. */
+    public static void clearMedia(ItemStack stack) {
+        CompoundTag tag = stack.getTag();
+        if (tag == null) return;
+        tag.remove(TAG);
+        tag.remove(PRESET_TAG);
+        if (tag.isEmpty()) stack.setTag(null);
+    }
+
+    /** Czy przedmiot wskazuje materiał trwale usunięty z biblioteki serwera. */
+    public static boolean refersToDeleted(ItemStack stack) {
+        if (!(stack.getItem() instanceof MediaItem) || !hasConfig(stack)) return false;
+        MediaLibrary lib = MediaLibrary.get();
+        return lib != null && lib.isDeleted(getConfig(stack).mediaId);
+    }
+
+    @Override
+    public void inventoryTick(ItemStack stack, Level level, Entity entity, int slot, boolean selected) {
+        // Kopie usuniętych materiałów (np. wyjęte ze skrzyni) czyszczone po stronie serwera.
+        if (!level.isClientSide && level.getGameTime() % 20 == 0 && refersToDeleted(stack)) clearMedia(stack);
+    }
+
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
         MediaConfig c = getConfig(stack);
@@ -65,6 +108,8 @@ public class MediaItem extends Item {
                         .withStyle(ChatFormatting.GRAY));
             }
         }
+        String preset = presetName(stack);
+        if (preset != null) tooltip.add(Component.translatable("tooltip.mediadisplay.preset", preset).withStyle(ChatFormatting.AQUA));
         if (hasConfig(stack)) {
             tooltip.add(Component.translatable("tooltip.mediadisplay.size", fmt(c.scaleX), fmt(c.scaleY)).withStyle(ChatFormatting.GRAY));
             tooltip.add(Component.translatable("tooltip.mediadisplay.range", c.renderRange).withStyle(ChatFormatting.GRAY));

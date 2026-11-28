@@ -299,6 +299,10 @@ public final class DownloadManager {
         }).thenAcceptAsync(ok -> {
             JOBS.remove(j.key());
             sessionDoneFiles++;
+            if (ok && ClientCatalog.get(id) == null) { // w międzyczasie usunięty z biblioteki
+                ClientCache.forgetForCurrentServer(java.util.List.of(id));
+                return;
+            }
             if (ok) {
                 if (!j.thumbnail) ClientCache.registerDownloaded(j.entry, PROTECTED);
                 MediaTextureManager.invalidate(id, j.thumbnail);
@@ -330,6 +334,22 @@ public final class DownloadManager {
     }
 
     // ------------------------------------------------------------------ stan
+
+    /** Materiały usunięte z biblioteki serwera – anulowanie pobrań (pliki .part usuwa ClientCache). */
+    public static void forget(java.util.Collection<String> ids) {
+        for (String id : ids) {
+            for (boolean thumb : new boolean[]{false, true}) {
+                String k = key(id, thumb);
+                FAILURES.remove(k);
+                Job j = JOBS.remove(k);
+                if (j == null || j.finishing) continue;
+                sessionTotalFiles = Math.max(sessionDoneFiles, sessionTotalFiles - 1);
+                sessionTotalBytes = Math.max(0, sessionTotalBytes - j.expectedSize());
+                sessionDoneBytes = Math.max(0, sessionDoneBytes - j.received);
+            }
+            PROTECTED.remove(id);
+        }
+    }
 
     public static void reset() {
         JOBS.clear();

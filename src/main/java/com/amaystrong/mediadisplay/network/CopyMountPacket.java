@@ -3,6 +3,7 @@ package com.amaystrong.mediadisplay.network;
 import com.amaystrong.mediadisplay.block.MediaMountBlockEntity;
 import com.amaystrong.mediadisplay.item.MediaItem;
 import com.amaystrong.mediadisplay.registry.ModItems;
+import com.amaystrong.mediadisplay.server.PacketLimiter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
@@ -25,7 +26,8 @@ public record CopyMountPacket(BlockPos pos) {
 
     public static void handle(CopyMountPacket p, Supplier<NetworkEvent.Context> ctx) {
         ServerPlayer player = ctx.get().getSender();
-        if (player == null || !ModNetwork.holdsMediaItem(player) || !ModNetwork.inEditRange(player, p.pos)) return;
+        if (player == null || !PacketLimiter.allow(player, PacketLimiter.Kind.ACTION)) return;
+        if (!ModNetwork.holdsMediaItem(player) || !ModNetwork.inEditRange(player, p.pos)) return;
         MediaMountBlockEntity be = ModNetwork.mountAt(player, p.pos);
         if (be == null) return;
 
