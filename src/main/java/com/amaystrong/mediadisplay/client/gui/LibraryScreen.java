@@ -26,6 +26,7 @@ import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
+import java.nio.file.Path;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -730,6 +731,12 @@ public class LibraryScreen extends Screen {
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
+    /** Pliki przeciągnięte z Eksploratora do okna gry – import do biblioteki (OP). */
+    @Override
+    public void onFilesDrop(List<Path> paths) {
+        ImportActions.dropFiles(paths, pending);
+    }
+
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
@@ -815,8 +822,8 @@ public class LibraryScreen extends Screen {
         if (status != null) {
             footer = status;
             color = StatusLine.color();
-        } else if (ClientUpload.busy()) {
-            footer = Component.translatable("gui.mediadisplay.uploading", Math.round(ClientUpload.progress() * 100));
+        } else if (ClientUpload.statusText() != null) {
+            footer = ClientUpload.statusText();
             color = StatusLine.C_OK;
         } else {
             footer = Component.translatable("gui.mediadisplay.lib.footer", selected.size());

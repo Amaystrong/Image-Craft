@@ -33,6 +33,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 
 @Mod.EventBusSubscriber(modid = MediaDisplay.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
@@ -133,6 +134,7 @@ public final class ClientForgeEvents {
         ClientPrefs.clear();
         DownloadManager.reset();
         MediaTextureManager.clear();
+        ClientUpload.reset();
     }
 
     /** /mdupload <ścieżka do pliku> – import pliku z dysku przez OP bez otwierania edytora. */
@@ -143,7 +145,7 @@ public final class ClientForgeEvents {
                         .executes(ctx -> {
                             String raw = StringArgumentType.getString(ctx, "path").trim();
                             if (raw.length() > 1 && raw.startsWith("\"") && raw.endsWith("\"")) raw = raw.substring(1, raw.length() - 1);
-                            ClientUpload.uploadFile(Path.of(raw));
+                            ClientUpload.enqueueFiles(List.of(Path.of(raw)));
                             return 1;
                         })));
     }

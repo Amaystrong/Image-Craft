@@ -86,25 +86,16 @@ public final class MediaCommands {
                 .whenCompleteAsync((entry, err) -> report(player, entry, err), player.server);
     }
 
-    /** Import danych przesłanych przez gracza (plik lokalny / schowek). */
-    static void runImport(ServerPlayer player, byte[] data, String name) {
-        MediaLibrary lib = MediaLibrary.get();
-        if (lib == null) return;
-        lib.markImport(player);
-        lib.importBytes(data, name, player.getUUID(), player.getGameProfile().getName())
-                .whenCompleteAsync((entry, err) -> report(player, entry, err), player.server);
+    /** Powód nieudanego importu (bez przedrostka „Import nieudany”). */
+    static Component failureReason(Throwable err) {
+        Throwable cause = err instanceof CompletionException && err.getCause() != null ? err.getCause() : err;
+        if (cause instanceof MediaException me) return Component.translatable(me.translationKey(), me.args());
+        return Component.literal(cause.getClass().getSimpleName());
     }
 
     private static void report(ServerPlayer player, MediaEntry entry, Throwable err) {
         if (err != null) {
-            Throwable cause = err instanceof CompletionException && err.getCause() != null ? err.getCause() : err;
-            if (cause instanceof MediaException me) {
-                player.sendSystemMessage(Component.translatable("error.mediadisplay.import_failed",
-                        Component.translatable(me.translationKey(), me.args())).withStyle(ChatFormatting.RED));
-            } else {
-                player.sendSystemMessage(Component.translatable("error.mediadisplay.import_failed",
-                        cause.getClass().getSimpleName()).withStyle(ChatFormatting.RED));
-            }
+            player.sendSystemMessage(Component.translatable("error.mediadisplay.import_failed", failureReason(err)).withStyle(ChatFormatting.RED));
             return;
         }
         player.sendSystemMessage(Component.translatable("message.mediadisplay.imported", entry.name(),

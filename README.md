@@ -40,7 +40,7 @@ PPM z Media Item na obrazie otwiera edytor (serwer przyznaje blokadę jednemu gr
 pomarańczowy obrys z kłódką). Podgląd 3D po lewej (LPM – obrót kamery, kółko – przybliżenie, MMB – reset widoku),
 zakładki po prawej. Pola liczbowe: przeciąganie LPM w lewo/prawo (ALT 0,1×, SHIFT 10×), strzałki ‹ ›, dwuklik –
 wpis, MMB – reset, ESC w trakcie przeciągania – anulowanie. CTRL+Z / CTRL+SHIFT+Z – 10 operacji, historia znika po
-zamknięciu. CTRL+V – link, plik albo obraz ze schowka (tylko OP). Autozapis do 20 razy na sekundę.
+zamknięciu. CTRL+V – link, pliki albo obraz ze schowka (tylko OP). Autozapis do 20 razy na sekundę.
 
 ## Animacja GIF
 
@@ -67,12 +67,25 @@ dwuklik – użyj.
   zamieniają się w pusty Media Item (gracze offline – przy wejściu), powiązane presety, pobrania i cache klientów
   (plik współdzielony z innym serwerem zostaje).
 
+### Import wielu plików naraz (OP)
+
+- CTRL+V w bibliotece lub edytorze wkleja wszystkie obrazy skopiowane w Eksploratorze (CTRL+C na plikach).
+- *Plik…* pozwala zaznaczyć wiele plików (CTRL/SHIFT w oknie wyboru).
+- Pliki i foldery można przeciągnąć z Eksploratora prosto do okna biblioteki albo edytora (z folderu brane są
+  PNG/JPG/GIF leżące bezpośrednio w nim).
+
+Pliki idą na serwer po kolei przez połączenie gry (działa też na hostingach typu Aternos). Pliki, które już są w
+bibliotece, nie są wysyłane ponownie. W stopce widać postęp („plik 3 z 12”), błędy pojedynczych plików trafiają do
+czatu, na końcu jest podsumowanie. Edytor po imporcie używa pierwszego pliku. Limit `maxFilesPerImport` (domyślnie
+100) w `mediadisplay-server.toml`; odstęp `importCooldownSeconds` obowiązuje między importami, a nie między plikami
+jednego importu.
+
 Serwer ogranicza tempo pakietów od gracza i odsyła edytorowi poprawioną konfigurację, gdy zmiana wychodzi poza limity.
 
 ## Komendy
 
 - `/mediadisplay import <url>` – OP: import obrazu z bezpośredniego linku do biblioteki serwera
-- `/mdupload <ścieżka>` – OP: przesłanie pliku z dysku (komenda klienta)
+- `/mdupload <ścieżka>` – OP: przesłanie pliku albo obrazów z folderu (komenda klienta)
 - `/mediadisplay list` – ostatnie materiały w bibliotece
 - `/mediadisplay give <nazwa|id>` – Media Item z wybranym materiałem
 
