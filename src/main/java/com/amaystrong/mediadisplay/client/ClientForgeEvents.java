@@ -69,7 +69,7 @@ public final class ClientForgeEvents {
                 player.displayClientMessage(Component.translatable("message.mediadisplay.library_soon"), true);
             } else {
                 MountRaycast.placement(pt).ifPresent(t ->
-                        ModNetwork.CHANNEL.sendToServer(new PlaceMountPacket(t.pos(), t.baseYaw(), t.onWall())));
+                        ModNetwork.CHANNEL.sendToServer(new PlaceMountPacket(t.pos(), t.baseYaw(), t.attach())));
             }
         } else if (event.isPickBlock()) {
             if (Screen.hasControlDown()) {

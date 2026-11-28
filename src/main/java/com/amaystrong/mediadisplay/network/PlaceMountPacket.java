@@ -18,18 +18,19 @@ import java.util.function.Supplier;
  * Klient → serwer: postaw blok mocujący z konfiguracją trzymanego Media Item.
  *
  * @param baseYaw orientacja bazowa (przód skierowany do stawiającego)
- * @param onWall  stawianie na ścianie bloku – nowy, pusty Media Item dosuwa obraz do ściany
+ * @param attach  na czym postawiono (MediaConfig.ATTACH_*): na ścianie obraz przylega do ściany,
+ *                na suficie wisi pod nim, na podłodze stoi na ziemi
  */
-public record PlaceMountPacket(BlockPos pos, float baseYaw, boolean onWall) {
+public record PlaceMountPacket(BlockPos pos, float baseYaw, int attach) {
 
     public static void encode(PlaceMountPacket p, FriendlyByteBuf buf) {
         buf.writeBlockPos(p.pos);
         buf.writeFloat(p.baseYaw);
-        buf.writeBoolean(p.onWall);
+        buf.writeVarInt(p.attach);
     }
 
     public static PlaceMountPacket decode(FriendlyByteBuf buf) {
-        return new PlaceMountPacket(buf.readBlockPos(), buf.readFloat(), buf.readBoolean());
+        return new PlaceMountPacket(buf.readBlockPos(), buf.readFloat(), buf.readVarInt());
     }
 
     public static void handle(PlaceMountPacket p, Supplier<NetworkEvent.Context> ctx) {
@@ -42,10 +43,9 @@ public record PlaceMountPacket(BlockPos pos, float baseYaw, boolean onWall) {
         if (!existing.isAir()) return; // tylko wolne miejsce
 
         ItemStack stack = player.getMainHandItem();
-        boolean fresh = !MediaItem.hasConfig(stack);
-        MediaConfig config = MediaItem.getConfig(stack).copyForPlacement(p.baseYaw);
-        if (fresh && p.onWall) {
-            config.offsetZ = -0.49f; // obraz tuż przy ścianie
+        MediaConfig config = MediaItem.getConfig(stack).copyForPlacement(p.baseYaw, p.attach);
+        if (p.attach == MediaConfig.ATTACH_CEILING && config.anchor == MediaConfig.ANCHOR_DEFAULT) {
+            config.anchor = MediaConfig.ANCHOR_TOP_CENTER; // pod sufitem obraz wisi i rośnie w dół
         }
         config.sanitize();
 

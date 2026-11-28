@@ -12,7 +12,6 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix3f;
@@ -22,11 +21,13 @@ import org.joml.Vector3f;
 /**
  * Rysuje obraz wystąpienia: zawsze z pełną jasnością (Fullbright), z kryciem i wybraną liczbą stron.
  * Tył przy dwóch stronach nie jest lustrzany – tekst czyta się normalnie z obu stron.
- * Typ renderowania „emissive”, żeby shadery (Oculus) nie przyciemniały obrazu.
+ * Typ renderowania jak mapy w ramkach (pełna jasność, zapis głębi), dobrze obsługiwany też przez shadery.
  */
 public class MediaMountRenderer implements BlockEntityRenderer<MediaMountBlockEntity> {
     public static final ResourceLocation NO_MEDIA = MediaDisplay.id("textures/misc/no_media.png");
     public static final ResourceLocation LOADING = MediaDisplay.id("textures/misc/loading.png");
+    /** Odległość płaszczyzny obrazu od środka bloku mocującego przy ścianie (0,5 = sama ściana). */
+    private static final float WALL_INSET = 0.495f;
 
     public MediaMountRenderer(BlockEntityRendererProvider.Context ctx) {}
 
@@ -44,9 +45,12 @@ public class MediaMountRenderer implements BlockEntityRenderer<MediaMountBlockEn
         }
 
         pose.pushPose();
-        // Punkt odniesienia: środek dolnej ściany bloku mocującego.
-        pose.translate(0.5, 0.0, 0.5);
+        // Punkt odniesienia: środek dolnej ściany bloku mocującego (pod sufitem – górnej).
+        pose.translate(0.5, c.attach == MediaConfig.ATTACH_CEILING ? 1.0 : 0.0, 0.5);
         pose.mulPose(Axis.YP.rotationDegrees(c.baseYaw));
+        if (c.attach == MediaConfig.ATTACH_WALL) {
+            pose.translate(0.0, 0.0, -WALL_INSET); // obraz przylega do ściany, na której go postawiono
+        }
         pose.translate(c.offsetX, c.offsetY, c.offsetZ);
         // Obroty wokół punktu zakotwiczenia, w lokalnych osiach obrazu.
         pose.mulPose(Axis.YP.rotationDegrees(c.rotY));
@@ -70,29 +74,29 @@ public class MediaMountRenderer implements BlockEntityRenderer<MediaMountBlockEn
         boolean viewerInFront = normal.dot(-center.x, -center.y, -center.z) >= 0f;
 
         int alpha = Math.round(c.opacity * 255f);
-        VertexConsumer vc = buffers.getBuffer(RenderType.entityTranslucentEmissive(texture));
+        // Ten sam typ co mapy w ramkach: pełna jasność, przezroczystość i zapis głębi,
+        // więc chmury, cząsteczki i inne obiekty za obrazem są przez niego zasłaniane.
+        VertexConsumer vc = buffers.getBuffer(RenderType.text(texture));
         if (viewerInFront) {
-            vertex(vc, m, n, x0, y0, 0f, 1f, alpha, 1f);
-            vertex(vc, m, n, x1, y0, 1f, 1f, alpha, 1f);
-            vertex(vc, m, n, x1, y1, 1f, 0f, alpha, 1f);
-            vertex(vc, m, n, x0, y1, 0f, 0f, alpha, 1f);
+            vertex(vc, m, x0, y0, 0f, 1f, alpha);
+            vertex(vc, m, x1, y0, 1f, 1f, alpha);
+            vertex(vc, m, x1, y1, 1f, 0f, alpha);
+            vertex(vc, m, x0, y1, 0f, 0f, alpha);
         } else if (c.doubleSided) {
-            // Odwrotna kolejność wierzchołków i odwrócone U: obraz czytelny od tyłu.
-            vertex(vc, m, n, x0, y1, 1f, 0f, alpha, -1f);
-            vertex(vc, m, n, x1, y1, 0f, 0f, alpha, -1f);
-            vertex(vc, m, n, x1, y0, 0f, 1f, alpha, -1f);
-            vertex(vc, m, n, x0, y0, 1f, 1f, alpha, -1f);
+            // Odwrotna kolejność wierzchołków i odwrócone U: od tyłu obraz jest czytelny, nie lustrzany.
+            vertex(vc, m, x0, y1, 1f, 0f, alpha);
+            vertex(vc, m, x1, y1, 0f, 0f, alpha);
+            vertex(vc, m, x1, y0, 0f, 1f, alpha);
+            vertex(vc, m, x0, y0, 1f, 1f, alpha);
         }
         pose.popPose();
     }
 
-    private static void vertex(VertexConsumer vc, Matrix4f m, Matrix3f n, float x, float y, float u, float v, int alpha, float nz) {
+    private static void vertex(VertexConsumer vc, Matrix4f m, float x, float y, float u, float v, int alpha) {
         vc.vertex(m, x, y, 0f)
                 .color(255, 255, 255, alpha)
                 .uv(u, v)
-                .overlayCoords(OverlayTexture.NO_OVERLAY)
                 .uv2(LightTexture.FULL_BRIGHT)
-                .normal(n, 0f, 0f, nz)
                 .endVertex();
     }
 
