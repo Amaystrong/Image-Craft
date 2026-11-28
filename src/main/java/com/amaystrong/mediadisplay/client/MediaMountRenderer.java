@@ -33,16 +33,27 @@ public class MediaMountRenderer implements BlockEntityRenderer<MediaMountBlockEn
 
     @Override
     public void render(MediaMountBlockEntity be, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
-        MediaConfig c = be.getConfig();
-        if (c.opacity <= 0f) return;
+        drawImage(pose, buffers, be.getConfig(), 1f, false);
+    }
 
-        ResourceLocation texture = NO_MEDIA;
-        if (c.hasMedia()) {
-            // Pełny obraz z cache; do tego czasu miniatura, a bez niej plansza „pobieranie”.
-            ResourceLocation full = MediaTextureManager.get(c.mediaId);
-            if (full == null) full = MediaTextureManager.getThumbnail(c.mediaId);
-            texture = full != null ? full : LOADING;
-        }
+    /** Tekstura do wyświetlenia: pełny obraz z cache, do tego czasu miniatura, a bez niej plansza „pobieranie”. */
+    public static ResourceLocation textureFor(MediaConfig c) {
+        if (!c.hasMedia()) return NO_MEDIA;
+        ResourceLocation full = MediaTextureManager.get(c.mediaId);
+        if (full == null) full = MediaTextureManager.getThumbnail(c.mediaId);
+        return full != null ? full : LOADING;
+    }
+
+    /**
+     * Rysuje obraz wystąpienia. {@code pose} ma początek w narożniku bloku mocującego (jak w BER).
+     *
+     * @param alphaMul  mnożnik krycia (podgląd stawiania jest półprzezroczysty)
+     * @param bothSides wymuś widoczność z obu stron (podgląd)
+     */
+    public static void drawImage(PoseStack pose, MultiBufferSource buffers, MediaConfig c, float alphaMul, boolean bothSides) {
+        float opacity = c.opacity * alphaMul;
+        if (opacity <= 0f) return;
+        ResourceLocation texture = textureFor(c);
 
         pose.pushPose();
         // Punkt odniesienia: środek dolnej ściany bloku mocującego (pod sufitem – górnej).
@@ -73,7 +84,7 @@ public class MediaMountRenderer implements BlockEntityRenderer<MediaMountBlockEn
         Vector3f normal = n.transform(new Vector3f(0f, 0f, 1f));
         boolean viewerInFront = normal.dot(-center.x, -center.y, -center.z) >= 0f;
 
-        int alpha = Math.round(c.opacity * 255f);
+        int alpha = Math.max(1, Math.round(opacity * 255f));
         // Ten sam typ co mapy w ramkach: pełna jasność, przezroczystość i zapis głębi,
         // więc chmury, cząsteczki i inne obiekty za obrazem są przez niego zasłaniane.
         VertexConsumer vc = buffers.getBuffer(RenderType.text(texture));
@@ -82,7 +93,7 @@ public class MediaMountRenderer implements BlockEntityRenderer<MediaMountBlockEn
             vertex(vc, m, x1, y0, 1f, 1f, alpha);
             vertex(vc, m, x1, y1, 1f, 0f, alpha);
             vertex(vc, m, x0, y1, 0f, 0f, alpha);
-        } else if (c.doubleSided) {
+        } else if (c.doubleSided || bothSides) {
             // Odwrotna kolejność wierzchołków i odwrócone U: od tyłu obraz jest czytelny, nie lustrzany.
             vertex(vc, m, x0, y1, 1f, 0f, alpha);
             vertex(vc, m, x1, y1, 0f, 0f, alpha);

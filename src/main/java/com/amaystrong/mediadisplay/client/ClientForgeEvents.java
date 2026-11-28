@@ -93,6 +93,7 @@ public final class ClientForgeEvents {
     public static void onRenderLevel(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
         MountOutlineRenderer.render(event.getPoseStack(), event.getCamera(), event.getPartialTick());
+        PlacementPreview.render(event.getPoseStack(), event.getCamera(), event.getPartialTick());
     }
 
     @SubscribeEvent

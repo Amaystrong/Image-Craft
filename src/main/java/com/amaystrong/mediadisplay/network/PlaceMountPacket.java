@@ -43,11 +43,7 @@ public record PlaceMountPacket(BlockPos pos, float baseYaw, int attach) {
         if (!existing.isAir()) return; // tylko wolne miejsce
 
         ItemStack stack = player.getMainHandItem();
-        MediaConfig config = MediaItem.getConfig(stack).copyForPlacement(p.baseYaw, p.attach);
-        if (p.attach == MediaConfig.ATTACH_CEILING && config.anchor == MediaConfig.ANCHOR_DEFAULT) {
-            config.anchor = MediaConfig.ANCHOR_TOP_CENTER; // pod sufitem obraz wisi i rośnie w dół
-        }
-        config.sanitize();
+        MediaConfig config = MediaItem.getConfig(stack).copyForPlacement(p.baseYaw, p.attach).sanitize();
 
         if (!level.setBlock(p.pos, ModBlocks.MEDIA_MOUNT.get().defaultBlockState(), 3)) return;
         if (level.getBlockEntity(p.pos) instanceof MediaMountBlockEntity be) {

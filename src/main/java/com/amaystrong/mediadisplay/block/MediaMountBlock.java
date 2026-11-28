@@ -34,6 +34,9 @@ public class MediaMountBlock extends BaseEntityBlock implements LiquidBlockConta
                 .mapColor(MapColor.NONE)
                 .noCollission()
                 .noOcclusion()
+                // „Wolne miejsce” dla spadających bloków – piasek nie zawisa na niewidzialnym mocowaniu.
+                // Stawianie bloków i ciecze nadal nie mogą go zastąpić (nadpisane canBeReplaced niżej).
+                .replaceable()
                 .strength(-1.0F, 3600000.0F)
                 .noLootTable()
                 .pushReaction(PushReaction.BLOCK)
