@@ -1,5 +1,7 @@
 package com.amaystrong.mediadisplay.client;
 
+import com.amaystrong.mediadisplay.block.MediaMountBlock;
+
 import com.amaystrong.mediadisplay.MediaDisplay;
 import com.amaystrong.mediadisplay.block.MediaMountBlockEntity;
 import com.amaystrong.mediadisplay.block.MountTracker;
@@ -107,7 +109,7 @@ public final class MountRaycast {
             pos = BlockPos.containing(eye.add(player.getViewVector(partialTick).scale(AIR_PLACE_DISTANCE)));
             yaw = yawTowardsPlayer(player);
         }
-        if (!level.getBlockState(pos).isAir()) return Optional.empty();
+        if (!MediaMountBlock.canPlaceAt(level.getBlockState(pos))) return Optional.empty();
         return Optional.of(new PlacementTarget(pos, yaw, attach, basePitch));
     }
 

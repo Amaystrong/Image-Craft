@@ -26,20 +26,28 @@ Gotowy plik: `build/libs/mediadisplay-<wersja>.jar`. Każdy push buduje jar w Gi
 | 6. Multiplayer | Blokady, autozapis, synchronizacja, kontrola serwerowa | gotowe |
 | 7. Biblioteka | Kopiowanie, tooltip, import OP, zaznaczanie, usuwanie | gotowe |
 | 8. GIF i testy | Synchronizacja czasu, optymalizacja, testy łącza | gotowe (testy w grze) |
-| 9. Dodatki | Import wielu plików (0.8.1); miniatura i podgląd w ekwipunku, ustawienia w grze, efekty ruchu (0.9.0). Filmy odłożone | w toku |
+| 9. Dodatki | Import wielu plików (0.8.1); miniatura i podgląd w ekwipunku, ustawienia w grze, efekty ruchu (0.9.0); podgląd w prawdziwym świecie, ALT, woda (0.9.1). Filmy odłożone | w toku |
 
 ## Stawianie
 
 PPM z Media Item: na ścianie obraz przylega do ściany. Na podłodze leży płasko (góra obrazu od stawiającego), gdy
 patrzysz wyraźnie w dół (co najmniej 40°); pod mniejszym kątem stoi pionowo. Na suficie analogicznie: patrząc w górę
 co najmniej 40° – płasko (czytelny z miejsca stawiania), inaczej wisi pionowo. W powietrzu stoi pionowo przodem do
-gracza. CTRL+MMB kopiuje obraz z konfiguracją do ekwipunku.
+gracza. CTRL+MMB kopiuje obraz z konfiguracją do ekwipunku. Niebieski obrys pokazuje blok, który powstanie;
+półprzezroczysty obraz w miejscu postawienia widać przy przytrzymanym ALT.
+
+Blok obrazu można postawić w wodzie – zostaje zalany jak schody czy płot (woda zostaje też po jego usunięciu).
+Wodę można do niego wlać wiadrem, a otoczony co najmniej dwoma źródłami wody wypełnia się sam; płynąca woda
+do środka nie wpływa, tak jak w grze bez modów.
 
 ## Edytor
 
 PPM z Media Item na obrazie otwiera edytor (serwer przyznaje blokadę jednemu graczowi na obraz; inni widzą
-pomarańczowy obrys z kłódką). Podgląd 3D po lewej (LPM – obrót kamery, kółko – przybliżenie, MMB – reset widoku),
-zakładki po prawej. Pola liczbowe: przeciąganie LPM w lewo/prawo (ALT 0,1×, SHIFT 10×), strzałki ‹ ›, dwuklik –
+pomarańczowy obrys z kłódką). Podgląd po lewej, zakładki po prawej. Widok *Świat* (domyślny) to okienko na
+prawdziwy świat: kamera gry odczepia się od postaci i krąży wokół obrazu (LPM – obrót, kółko – przybliżenie,
+MMB – powrót do widoku z oczu postaci); w świecie widać też obrys obrazu, punkt zakotwiczenia i edytowaną oś.
+Widok *Schemat* to dawny podgląd 3D na ciemnym tle (siatka, osie, blok podłoża). Krycie jest w zakładce
+*Transformacja*. Zmiana punktu zakotwiczenia przesuwa obraz: wybrany punkt obrazu trafia w miejsce bloku. Pola liczbowe: przeciąganie LPM w lewo/prawo (ALT 0,1×, SHIFT 10×), strzałki ‹ ›, dwuklik –
 wpis, MMB – reset, ESC w trakcie przeciągania – anulowanie. CTRL+Z / CTRL+SHIFT+Z – 10 operacji, historia znika po
 zamknięciu. CTRL+V – link, pliki albo obraz ze schowka (tylko OP). Autozapis do 20 razy na sekundę.
 
@@ -57,7 +65,7 @@ Zakładka *Animacja* w edytorze, dla zdjęć i GIF-ów: *Obrót* (°/s, oś X/Y/
 (wysokość w blokach i okres), *Drżenie* (siła), *Kołysanie* (kąt i okres, wokół punktu zakotwiczenia), *Pulsowanie*
 (% rozmiaru i okres) i *Miganie* (% krycia i okres). Efekty można łączyć; *Wyłącz* zeruje wszystkie. Ruch liczony
 jest z czasu gry serwera, więc wszyscy gracze widzą to samo. Kopia i preset zachowują efekty, podlegają też
-CTRL+Z. Podgląd 3D w edytorze pokazuje obraz bez efektów (łatwiej ustawić położenie), w świecie widać je od razu.
+CTRL+Z. Widok *Schemat* w edytorze pokazuje obraz bez efektów (łatwiej ustawić położenie), w świecie widać je od razu.
 
 ## Ekwipunek i ustawienia
 

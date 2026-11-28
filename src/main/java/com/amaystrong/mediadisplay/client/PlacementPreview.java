@@ -5,6 +5,7 @@ import com.amaystrong.mediadisplay.item.MediaItem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -17,8 +18,9 @@ import net.minecraft.world.phys.Vec3;
 import java.util.Optional;
 
 /**
- * Półprzezroczysty podgląd miejsca postawienia – widoczny tylko lokalnie dla trzymającego Media Item,
- * z konfiguracją przedmiotu (skala, kotwica, przesunięcia, krycie) i orientacją, jaką dostanie po postawieniu.
+ * Podgląd miejsca postawienia – widoczny tylko lokalnie dla trzymającego Media Item. Obrys bloku mocującego
+ * jest zawsze, a półprzezroczysty obraz (konfiguracja przedmiotu i orientacja po postawieniu) tylko
+ * przy przytrzymanym ALT.
  */
 public final class PlacementPreview {
     private static final float PREVIEW_ALPHA = 0.45f;
@@ -36,19 +38,20 @@ public final class PlacementPreview {
         Optional<MountRaycast.PlacementTarget> target = MountRaycast.placement(partialTick);
         if (target.isEmpty()) return;
         MountRaycast.PlacementTarget t = target.get();
-        ItemStack held = player.getMainHandItem();
-        MediaConfig config = MediaItem.getConfig(held)
-                .copyForPlacement(t.baseYaw(), t.attach(), t.basePitch(), MediaItem.presetName(held) != null).sanitize();
-
         BlockPos pos = t.pos();
         Vec3 cam = camera.getPosition();
         MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
 
-        pose.pushPose();
-        pose.translate(pos.getX() - cam.x, pos.getY() - cam.y, pos.getZ() - cam.z);
-        MediaMountRenderer.drawImage(pose, buffers, config, PREVIEW_ALPHA, true);
-        pose.popPose();
-        buffers.endBatch(RenderType.text(MediaMountRenderer.textureFor(config)));
+        if (Screen.hasAltDown()) {
+            ItemStack held = player.getMainHandItem();
+            MediaConfig config = MediaItem.getConfig(held)
+                    .copyForPlacement(t.baseYaw(), t.attach(), t.basePitch(), MediaItem.presetName(held) != null).sanitize();
+            pose.pushPose();
+            pose.translate(pos.getX() - cam.x, pos.getY() - cam.y, pos.getZ() - cam.z);
+            MediaMountRenderer.drawImage(pose, buffers, config, PREVIEW_ALPHA, true);
+            pose.popPose();
+            buffers.endBatch(RenderType.text(MediaMountRenderer.textureFor(config)));
+        }
 
         // Delikatny obrys bloku mocującego, który powstanie.
         pose.pushPose();

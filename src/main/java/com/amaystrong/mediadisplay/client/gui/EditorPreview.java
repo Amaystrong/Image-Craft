@@ -1,5 +1,6 @@
 package com.amaystrong.mediadisplay.client.gui;
 
+import com.amaystrong.mediadisplay.client.EditorCamera;
 import com.amaystrong.mediadisplay.client.MediaMountRenderer;
 import com.amaystrong.mediadisplay.data.MediaConfig;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -25,7 +26,12 @@ import org.lwjgl.opengl.GL11;
 import java.util.Locale;
 
 /**
- * Podgląd 3D w lewej części edytora: obraz z pełną transformacją, blok mocujący, podłoże, siatka i osie.
+ * Podgląd w lewej części edytora, w dwóch widokach:
+ * <ul>
+ *   <li><b>Świat</b> (domyślny) – okienko na prawdziwy świat: kamera gry krąży wokół obrazu ({@link EditorCamera}),
+ *       więc widać dokładnie, gdzie i jak stoi obraz;</li>
+ *   <li><b>Schemat</b> – obraz z pełną transformacją, blok mocujący, siatka, podłoże i osie na ciemnym tle.</li>
+ * </ul>
  * Kamerę obraca się przeciągnięciem LPM i przybliża kółkiem – bez zmiany samego obrazu; MMB resetuje widok.
  */
 public class EditorPreview {
@@ -34,6 +40,9 @@ public class EditorPreview {
     /** Głębokość środka sceny w przestrzeni GUI (bezpiecznie wewnątrz zakresu rzutu GUI). */
     private static final float Z_CENTER = 1000f;
     private static final Locale PL = Locale.forLanguageTag("pl-PL");
+
+    /** Wybrany widok – pamiętany do końca sesji gry. */
+    private static boolean worldView = true;
 
     private float yaw = DEFAULT_YAW;
     private float pitch = DEFAULT_PITCH;
@@ -60,6 +69,57 @@ public class EditorPreview {
         return mx >= x && mx < x + w && my >= y && my < y + h;
     }
 
+    public boolean worldView() {
+        return worldView;
+    }
+
+    public int left() {
+        return x;
+    }
+
+    public int top() {
+        return y;
+    }
+
+    public int width() {
+        return w;
+    }
+
+    public int height() {
+        return h;
+    }
+
+    /** Przełącznik widoku w nagłówku: {x „Świat”, szerokość, x „Schemat”, szerokość}. */
+    private int[] modeRects(Font font) {
+        int sw = font.width(Component.translatable("gui.mediadisplay.view_schema"));
+        int ww = font.width(Component.translatable("gui.mediadisplay.view_world"));
+        int sx = x + w - 5 - sw;
+        int wx = sx - 8 - ww;
+        return new int[]{wx, ww, sx, sw};
+    }
+
+    /** 1 – „Świat”, 2 – „Schemat”, 0 – poza przełącznikiem. */
+    private int overModeToggle(double mx, double my) {
+        if (my < y + 1 || my >= y + 15) return 0;
+        int[] r = modeRects(Minecraft.getInstance().font);
+        if (mx >= r[0] - 3 && mx < r[0] + r[1] + 3) return 1;
+        if (mx >= r[2] - 3 && mx < r[2] + r[3] + 3) return 2;
+        return 0;
+    }
+
+    private void drawHeader(GuiGraphics g, Font font) {
+        int[] r = modeRects(font);
+        Component title = Component.translatable("gui.mediadisplay.preview");
+        if (x + 5 + font.width(title) + 6 <= r[0]) g.drawString(font, title, x + 5, y + 5, 0xFF8E98A6, false);
+        drawMode(g, font, r[0], r[1], "gui.mediadisplay.view_world", worldView);
+        drawMode(g, font, r[2], r[3], "gui.mediadisplay.view_schema", !worldView);
+    }
+
+    private void drawMode(GuiGraphics g, Font font, int tx, int tw, String key, boolean on) {
+        g.drawString(font, Component.translatable(key), tx, y + 5, on ? 0xFFE6EAF0 : 0xFF6B7586, false);
+        if (on) g.fill(tx, y + 14, tx + tw, y + 15, 0xFF4CAF50);
+    }
+
     private boolean overGridToggle(double mx, double my) {
         Font font = Minecraft.getInstance().font;
         int tw = font.width(Component.translatable("gui.mediadisplay.grid"));
@@ -69,21 +129,32 @@ public class EditorPreview {
     public boolean mouseClicked(double mx, double my, int button) {
         if (!isInside(mx, my)) return false;
         if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
-            if (overGridToggle(mx, my)) {
+            int mode = overModeToggle(mx, my);
+            if (mode != 0) {
+                worldView = mode == 1;
+            } else if (!worldView && overGridToggle(mx, my)) {
                 showGrid = !showGrid;
             } else {
                 rotating = true;
             }
         } else if (button == GLFW.GLFW_MOUSE_BUTTON_MIDDLE) {
-            yaw = DEFAULT_YAW;
-            pitch = defaultPitch;
-            zoom = 1f;
+            if (worldView) {
+                EditorCamera.resetView();
+            } else {
+                yaw = DEFAULT_YAW;
+                pitch = defaultPitch;
+                zoom = 1f;
+            }
         }
         return true;
     }
 
     public boolean mouseDragged(double dx, double dy) {
         if (!rotating) return false;
+        if (worldView) {
+            EditorCamera.rotate(dx, dy);
+            return true;
+        }
         yaw = Mth.wrapDegrees(yaw + (float) dx * 0.8f);
         pitch = Mth.clamp(pitch + (float) dy * 0.8f, -89f, 89f);
         return true;
@@ -97,6 +168,10 @@ public class EditorPreview {
 
     public boolean mouseScrolled(double mx, double my, double delta) {
         if (!isInside(mx, my)) return false;
+        if (worldView) {
+            EditorCamera.zoom(delta);
+            return true;
+        }
         zoom = Mth.clamp(zoom * (float) Math.pow(1.15, delta), 0.25f, 6f);
         return true;
     }
@@ -111,6 +186,10 @@ public class EditorPreview {
             cameraInit = true;
             defaultPitch = !c.flat() ? DEFAULT_PITCH : c.attach == MediaConfig.ATTACH_CEILING ? -55f : 55f;
             pitch = defaultPitch;
+        }
+        if (worldView) {
+            renderWorldFrame(g, font, c);
+            return;
         }
         g.fill(x, y, x + w, y + h, 0xFF101318);
         g.fill(x, y, x + w, y + 1, 0xFF2E3440);
@@ -173,11 +252,13 @@ public class EditorPreview {
                 line(lines, m, new Vector3f(-n + 0.5f, 0, k), new Vector3f(n - 0.5f, 0, k), 0x33FFFFFF, 1f, 0f);
             }
         }
-        switch (c.attach) {
-            case MediaConfig.ATTACH_FLOOR -> box(lines, m, -0.5f, -1f, -0.5f, 0.5f, 0f, 0.5f, 0x80A0A0A0);
-            case MediaConfig.ATTACH_CEILING -> box(lines, m, -0.5f, 0f, -0.5f, 0.5f, 1f, 0.5f, 0x80A0A0A0);
-            case MediaConfig.ATTACH_WALL -> box(lines, m, -0.5f, 0f, -1.5f, 0.5f, 1f, -0.5f, 0x80A0A0A0);
-            default -> {
+        if (showGrid) { // blok, do którego przymocowano obraz (podłoga, ściana, sufit) – chowany razem z siatką
+            switch (c.attach) {
+                case MediaConfig.ATTACH_FLOOR -> box(lines, m, -0.5f, -1f, -0.5f, 0.5f, 0f, 0.5f, 0x80A0A0A0);
+                case MediaConfig.ATTACH_CEILING -> box(lines, m, -0.5f, 0f, -0.5f, 0.5f, 1f, 0.5f, 0x80A0A0A0);
+                case MediaConfig.ATTACH_WALL -> box(lines, m, -0.5f, 0f, -1.5f, 0.5f, 1f, -0.5f, 0x80A0A0A0);
+                default -> {
+                }
             }
         }
         // Blok mocujący.
@@ -238,9 +319,7 @@ public class EditorPreview {
         g.disableScissor();
 
         // Nagłówek i stopka podglądu.
-        g.drawString(font, Component.translatable("gui.mediadisplay.preview"), x + 5, y + 5, 0xFF8E98A6, false);
-        Component fb = Component.translatable("gui.mediadisplay.fullbright");
-        g.drawString(font, fb, x + w - font.width(fb) - 5, y + 5, 0xFFFFD54F, false);
+        drawHeader(g, font);
         String size = Component.translatable("gui.mediadisplay.size",
                 String.format(PL, "%.2f", c.scaleX), String.format(PL, "%.2f", c.scaleY)).getString();
         g.drawString(font, size, x + 5, y + h - 11, 0xFFE6EAF0, false);
@@ -250,6 +329,24 @@ public class EditorPreview {
             Component back = Component.translatable("gui.mediadisplay.back_hidden");
             g.drawCenteredString(font, back, x + w / 2, y + 17, 0xFF8E98A6);
         }
+    }
+
+    /** Widok „Świat”: samo obramowanie okienka i opisy – w środku widać grę z kamery edytora. */
+    private void renderWorldFrame(GuiGraphics g, Font font, MediaConfig c) {
+        int border = 0xFF2E3440;
+        g.fill(x, y, x + w, y + 1, border);
+        g.fill(x, y + h - 1, x + w, y + h, border);
+        g.fill(x, y, x + 1, y + h, border);
+        g.fill(x + w - 1, y, x + w, y + h, border);
+        g.fill(x + 1, y + 1, x + w - 1, y + 16, 0xA0101318);
+        g.fill(x + 1, y + h - 14, x + w - 1, y + h - 1, 0xA0101318);
+        drawHeader(g, font);
+        String size = Component.translatable("gui.mediadisplay.size",
+                String.format(PL, "%.2f", c.scaleX), String.format(PL, "%.2f", c.scaleY)).getString();
+        g.drawString(font, size, x + 5, y + h - 11, 0xFFE6EAF0, false);
+        Component hint = Component.translatable("gui.mediadisplay.view_hint");
+        int hw = font.width(hint);
+        if (x + 5 + font.width(size) + 8 + hw <= x + w - 5) g.drawString(font, hint, x + w - hw - 5, y + h - 11, 0xFF8E98A6, false);
     }
 
     private static Vector4f transform(Matrix4f m, Vector3f p) {
