@@ -37,6 +37,9 @@ public class EditorPreview {
 
     private float yaw = DEFAULT_YAW;
     private float pitch = DEFAULT_PITCH;
+    /** Domyślne nachylenie kamery – dla obrazu leżącego płasko patrzymy z góry (z dołu pod sufitem). */
+    private float defaultPitch = DEFAULT_PITCH;
+    private boolean cameraInit;
     private float zoom = 1f;
     private boolean showGrid = true;
     private boolean rotating;
@@ -73,7 +76,7 @@ public class EditorPreview {
             }
         } else if (button == GLFW.GLFW_MOUSE_BUTTON_MIDDLE) {
             yaw = DEFAULT_YAW;
-            pitch = DEFAULT_PITCH;
+            pitch = defaultPitch;
             zoom = 1f;
         }
         return true;
@@ -104,6 +107,11 @@ public class EditorPreview {
      * @param freeze nie dopasowuj kadru (w trakcie przeciągania widać, że obraz rośnie, a nie siatka maleje)
      */
     public void render(GuiGraphics g, Font font, MediaConfig c, @Nullable EditorMath.AxisKind active, boolean freeze) {
+        if (!cameraInit) {
+            cameraInit = true;
+            defaultPitch = !c.flat() ? DEFAULT_PITCH : c.attach == MediaConfig.ATTACH_CEILING ? -55f : 55f;
+            pitch = defaultPitch;
+        }
         g.fill(x, y, x + w, y + h, 0xFF101318);
         g.fill(x, y, x + w, y + 1, 0xFF2E3440);
         g.fill(x, y + h - 1, x + w, y + h, 0xFF2E3440);

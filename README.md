@@ -27,6 +27,11 @@ Gotowy plik: `build/libs/mediadisplay-<wersja>.jar`. Każdy push buduje jar w Gi
 | 7. Biblioteka | Kopiowanie, tooltip, import OP, zaznaczanie, usuwanie | – |
 | 8. GIF i testy | Synchronizacja czasu, optymalizacja, testy łącza | – |
 
+## Stawianie
+
+PPM z Media Item: na ścianie obraz przylega do ściany, na podłodze leży płasko (góra obrazu od stawiającego),
+na suficie leży płasko (czytelny, gdy patrzy się w górę z miejsca stawiania), w powietrzu stoi pionowo przodem do gracza.
+
 ## Edytor
 
 PPM z Media Item na obrazie otwiera edytor (serwer przyznaje blokadę jednemu graczowi na obraz; inni widzą

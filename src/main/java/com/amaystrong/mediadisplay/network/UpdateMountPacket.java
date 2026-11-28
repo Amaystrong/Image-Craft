@@ -34,6 +34,7 @@ public record UpdateMountPacket(BlockPos pos, MediaConfig config) {
         // Orientacja bazowa i sposób postawienia są wyznaczane tylko przy stawianiu.
         incoming.baseYaw = be.getConfig().baseYaw;
         incoming.attach = be.getConfig().attach;
+        incoming.basePitch = be.getConfig().basePitch;
         // Źródło musi istnieć w bibliotece serwera.
         MediaLibrary lib = MediaLibrary.get();
         if (incoming.hasMedia() && (lib == null || lib.get(incoming.mediaId).isEmpty())) {

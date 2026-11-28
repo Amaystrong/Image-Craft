@@ -582,7 +582,7 @@ public class MediaEditorScreen extends Screen {
     }
 
     private int defaultAnchor() {
-        return working.attach == MediaConfig.ATTACH_CEILING ? MediaConfig.ANCHOR_TOP_CENTER : MediaConfig.ANCHOR_DEFAULT;
+        return working.defaultAnchor();
     }
 
     private void pickAnchor(int anchor) {

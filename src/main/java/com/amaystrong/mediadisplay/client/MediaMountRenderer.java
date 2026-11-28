@@ -28,6 +28,8 @@ public class MediaMountRenderer implements BlockEntityRenderer<MediaMountBlockEn
     public static final ResourceLocation LOADING = MediaDisplay.id("textures/misc/loading.png");
     /** Odległość płaszczyzny obrazu od środka bloku mocującego przy ścianie (0,5 = sama ściana). */
     public static final float WALL_INSET = 0.495f;
+    /** Odstęp obrazu leżącego płasko od podłogi / sufitu (bez migotania z powierzchnią bloku). */
+    public static final float SURFACE_LIFT = 0.01f;
 
     public MediaMountRenderer(BlockEntityRendererProvider.Context ctx) {}
 
@@ -59,10 +61,12 @@ public class MediaMountRenderer implements BlockEntityRenderer<MediaMountBlockEn
         // Punkt odniesienia: środek dolnej ściany bloku mocującego (pod sufitem – górnej).
         pose.translate(0.5, c.attach == MediaConfig.ATTACH_CEILING ? 1.0 : 0.0, 0.5);
         pose.mulPose(Axis.YP.rotationDegrees(c.baseYaw));
-        if (c.attach == MediaConfig.ATTACH_WALL) {
-            pose.translate(0.0, 0.0, -WALL_INSET); // obraz przylega do ściany, na której go postawiono
-        }
+        Vector3f inset = attachInset(c); // przy ścianie obraz przylega do ściany, na podłodze/suficie – do powierzchni
+        pose.translate(inset.x, inset.y, inset.z);
         pose.translate(c.offsetX, c.offsetY, c.offsetZ);
+        if (c.basePitch != 0f) {
+            pose.mulPose(Axis.XP.rotationDegrees(c.basePitch)); // płasko na podłodze lub suficie
+        }
         // Obroty wokół punktu zakotwiczenia, w lokalnych osiach obrazu.
         pose.mulPose(Axis.YP.rotationDegrees(c.rotY));
         pose.mulPose(Axis.XP.rotationDegrees(c.rotX));
@@ -101,6 +105,14 @@ public class MediaMountRenderer implements BlockEntityRenderer<MediaMountBlockEn
             vertex(vc, m, x0, y0, 1f, 1f, alpha);
         }
         pose.popPose();
+    }
+
+    /** Przesunięcie punktu odniesienia do powierzchni, na której postawiono obraz (układ po orientacji bazowej). */
+    public static Vector3f attachInset(MediaConfig c) {
+        if (c.attach == MediaConfig.ATTACH_WALL) return new Vector3f(0f, 0f, -WALL_INSET);
+        if (c.flat() && c.attach == MediaConfig.ATTACH_FLOOR) return new Vector3f(0f, SURFACE_LIFT, 0f);
+        if (c.flat() && c.attach == MediaConfig.ATTACH_CEILING) return new Vector3f(0f, -SURFACE_LIFT, 0f);
+        return new Vector3f();
     }
 
     private static void vertex(VertexConsumer vc, Matrix4f m, float x, float y, float u, float v, int alpha) {

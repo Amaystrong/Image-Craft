@@ -13,9 +13,10 @@ import org.joml.Vector3f;
 public final class EditorMath {
     private EditorMath() {}
 
-    /** Obrót obrazu wokół punktu zakotwiczenia: Y, potem X, potem Z (lokalne osie). */
+    /** Obrót obrazu wokół punktu zakotwiczenia: pochylenie bazowe, potem Y, X i Z (lokalne osie). */
     public static Matrix3f rotation(MediaConfig c) {
         return new Matrix3f()
+                .rotateX(c.basePitch * Mth.DEG_TO_RAD)
                 .rotateY(c.rotY * Mth.DEG_TO_RAD)
                 .rotateX(c.rotX * Mth.DEG_TO_RAD)
                 .rotateZ(c.rotZ * Mth.DEG_TO_RAD);
@@ -23,8 +24,7 @@ public final class EditorMath {
 
     /** Położenie punktu zakotwiczenia w układzie bazowym. */
     public static Vector3f anchorPoint(MediaConfig c) {
-        float inset = c.attach == MediaConfig.ATTACH_WALL ? -MediaMountRenderer.WALL_INSET : 0f;
-        return new Vector3f(c.offsetX, c.offsetY, c.offsetZ + inset);
+        return MediaMountRenderer.attachInset(c).add(c.offsetX, c.offsetY, c.offsetZ);
     }
 
     /** Punkt obrazu: (s, t) od 0 do 1, od lewego-dolnego rogu. */
@@ -63,14 +63,19 @@ public final class EditorMath {
         public Vector3f direction(MediaConfig c) {
             return switch (this) {
                 case OFFSET_X -> new Vector3f(1, 0, 0);
-                case OFFSET_Y, ROT_Y -> new Vector3f(0, 1, 0);
+                case OFFSET_Y -> new Vector3f(0, 1, 0);
                 case OFFSET_Z -> new Vector3f(0, 0, 1);
-                case ROT_X -> new Matrix3f().rotateY(c.rotY * Mth.DEG_TO_RAD).transform(new Vector3f(1, 0, 0));
-                case ROT_Z -> new Matrix3f().rotateY(c.rotY * Mth.DEG_TO_RAD).rotateX(c.rotX * Mth.DEG_TO_RAD)
+                case ROT_Y -> tilt(c).transform(new Vector3f(0, 1, 0));
+                case ROT_X -> tilt(c).rotateY(c.rotY * Mth.DEG_TO_RAD).transform(new Vector3f(1, 0, 0));
+                case ROT_Z -> tilt(c).rotateY(c.rotY * Mth.DEG_TO_RAD).rotateX(c.rotX * Mth.DEG_TO_RAD)
                         .transform(new Vector3f(0, 0, 1));
                 case SCALE_X -> rotation(c).transform(new Vector3f(1, 0, 0));
                 case SCALE_Y -> rotation(c).transform(new Vector3f(0, 1, 0));
             };
+        }
+
+        private static Matrix3f tilt(MediaConfig c) {
+            return new Matrix3f().rotateX(c.basePitch * Mth.DEG_TO_RAD);
         }
 
         /** Połowa długości rysowanej osi. */
