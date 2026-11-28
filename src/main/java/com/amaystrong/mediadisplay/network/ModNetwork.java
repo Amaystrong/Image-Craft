@@ -12,7 +12,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 import org.jetbrains.annotations.Nullable;
 
 public final class ModNetwork {
-    private static final String PROTOCOL = "1";
+    private static final String PROTOCOL = "2";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             MediaDisplay.id("main"), () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
 
@@ -32,6 +32,24 @@ public final class ModNetwork {
         CHANNEL.messageBuilder(UpdateMountPacket.class, id++, NetworkDirection.PLAY_TO_SERVER)
                 .encoder(UpdateMountPacket::encode).decoder(UpdateMountPacket::decode)
                 .consumerMainThread(UpdateMountPacket::handle).add();
+        CHANNEL.messageBuilder(CatalogSyncPacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(CatalogSyncPacket::encode).decoder(CatalogSyncPacket::decode)
+                .consumerMainThread(CatalogSyncPacket::handle).add();
+        CHANNEL.messageBuilder(FileChunkPacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(FileChunkPacket::encode).decoder(FileChunkPacket::decode)
+                .consumerMainThread(FileChunkPacket::handle).add();
+        CHANNEL.messageBuilder(RequestChunkPacket.class, id++, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(RequestChunkPacket::encode).decoder(RequestChunkPacket::decode)
+                .consumerMainThread(RequestChunkPacket::handle).add();
+        CHANNEL.messageBuilder(UploadBeginPacket.class, id++, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(UploadBeginPacket::encode).decoder(UploadBeginPacket::decode)
+                .consumerMainThread(UploadBeginPacket::handle).add();
+        CHANNEL.messageBuilder(UploadChunkPacket.class, id++, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(UploadChunkPacket::encode).decoder(UploadChunkPacket::decode)
+                .consumerMainThread(UploadChunkPacket::handle).add();
+        CHANNEL.messageBuilder(ImportUrlPacket.class, id++, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(ImportUrlPacket::encode).decoder(ImportUrlPacket::decode)
+                .consumerMainThread(ImportUrlPacket::handle).add();
     }
 
     // --- Wspólne walidacje po stronie serwera ---

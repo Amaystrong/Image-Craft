@@ -1,6 +1,8 @@
 package com.amaystrong.mediadisplay.item;
 
 import com.amaystrong.mediadisplay.data.MediaConfig;
+import com.amaystrong.mediadisplay.media.ClientCatalog;
+import com.amaystrong.mediadisplay.media.MediaEntry;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
 import net.minecraft.core.BlockPos;
@@ -53,8 +55,15 @@ public class MediaItem extends Item {
         if (!c.hasMedia()) {
             tooltip.add(Component.translatable("tooltip.mediadisplay.empty").withStyle(ChatFormatting.GRAY));
         } else {
-            tooltip.add(Component.translatable("tooltip.mediadisplay.media", c.mediaId.substring(0, Math.min(12, c.mediaId.length())))
-                    .withStyle(ChatFormatting.GRAY));
+            MediaEntry entry = ClientCatalog.get(c.mediaId);
+            if (entry != null) {
+                tooltip.add(Component.literal(entry.name()).withStyle(ChatFormatting.WHITE));
+                tooltip.add(Component.translatable("tooltip.mediadisplay.format", entry.format().displayName, entry.resolution())
+                        .withStyle(ChatFormatting.GRAY));
+            } else {
+                tooltip.add(Component.translatable("tooltip.mediadisplay.media", c.mediaId.substring(0, Math.min(12, c.mediaId.length())))
+                        .withStyle(ChatFormatting.GRAY));
+            }
         }
         if (hasConfig(stack)) {
             tooltip.add(Component.translatable("tooltip.mediadisplay.size", fmt(c.scaleX), fmt(c.scaleY)).withStyle(ChatFormatting.GRAY));

@@ -3,6 +3,9 @@ package com.amaystrong.mediadisplay.client;
 import com.amaystrong.mediadisplay.MediaDisplay;
 import com.amaystrong.mediadisplay.block.MediaMountBlockEntity;
 import com.amaystrong.mediadisplay.block.MountTracker;
+import com.amaystrong.mediadisplay.client.cache.DownloadManager;
+import com.amaystrong.mediadisplay.client.texture.MediaTextureManager;
+import com.amaystrong.mediadisplay.media.ClientCatalog;
 import com.amaystrong.mediadisplay.item.MediaItem;
 import com.amaystrong.mediadisplay.network.CopyMountPacket;
 import com.amaystrong.mediadisplay.network.ModNetwork;
@@ -14,12 +17,16 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.Commands;
 import net.minecraftforge.client.event.InputEvent;
+import net.minecraftforge.client.event.RegisterClientCommandsEvent;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
+import java.nio.file.Path;
 import java.util.Optional;
 
 @Mod.EventBusSubscriber(modid = MediaDisplay.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
@@ -62,7 +69,7 @@ public final class ClientForgeEvents {
                 player.displayClientMessage(Component.translatable("message.mediadisplay.library_soon"), true);
             } else {
                 MountRaycast.placement(pt).ifPresent(t ->
-                        ModNetwork.CHANNEL.sendToServer(new PlaceMountPacket(t.pos(), t.baseYaw(), t.onWall())));
+                        ModNetwork.CHANNEL.sendToServer(new PlaceMountPacket(t.pos(), t.baseYaw(), t.attach())));
             }
         } else if (event.isPickBlock()) {
             if (Screen.hasControlDown()) {
@@ -77,6 +84,9 @@ public final class ClientForgeEvents {
         Minecraft mc = Minecraft.getInstance();
         if (!mc.options.keyAttack.isDown()) attackLatch = false;
         if (!mc.options.keyUse.isDown()) useLatch = false;
+        DownloadManager.tick();
+        MediaTextureManager.tick();
+        ClientUpload.tick();
     }
 
     @SubscribeEvent
@@ -88,5 +98,21 @@ public final class ClientForgeEvents {
     @SubscribeEvent
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         MountTracker.clear();
+        ClientCatalog.clear();
+        DownloadManager.reset();
+        MediaTextureManager.clear();
+    }
+
+    /** Tymczasowo (do czasu GUI z etapu 5): /mdupload <ścieżka do pliku> – import pliku z dysku przez OP. */
+    @SubscribeEvent
+    public static void onRegisterClientCommands(RegisterClientCommandsEvent event) {
+        event.getDispatcher().register(Commands.literal("mdupload")
+                .then(Commands.argument("path", StringArgumentType.greedyString())
+                        .executes(ctx -> {
+                            String raw = StringArgumentType.getString(ctx, "path").trim();
+                            if (raw.length() > 1 && raw.startsWith("\"") && raw.endsWith("\"")) raw = raw.substring(1, raw.length() - 1);
+                            ClientUpload.uploadFile(Path.of(raw));
+                            return 1;
+                        })));
     }
 }

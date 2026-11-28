@@ -3,6 +3,7 @@ package com.amaystrong.mediadisplay.client;
 import com.amaystrong.mediadisplay.MediaDisplay;
 import com.amaystrong.mediadisplay.block.MediaMountBlockEntity;
 import com.amaystrong.mediadisplay.block.MountTracker;
+import com.amaystrong.mediadisplay.data.MediaConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
@@ -24,7 +25,7 @@ public final class MountRaycast {
 
     private MountRaycast() {}
 
-    public record PlacementTarget(BlockPos pos, float baseYaw, boolean onWall) {}
+    public record PlacementTarget(BlockPos pos, float baseYaw, int attach) {}
 
     private static BlockHitResult clipBlocks(LocalPlayer player, ClientLevel level, float partialTick) {
         Vec3 eye = player.getEyePosition(partialTick);
@@ -82,15 +83,16 @@ public final class MountRaycast {
         BlockHitResult hit = clipBlocks(player, level, partialTick);
         BlockPos pos;
         float yaw;
-        boolean onWall = false;
+        int attach = MediaConfig.ATTACH_AIR;
         if (hit.getType() == HitResult.Type.BLOCK) {
             Direction face = hit.getDirection();
             pos = hit.getBlockPos().relative(face);
             if (face.getAxis().isHorizontal()) {
                 yaw = yawFacing(face);
-                onWall = true;
+                attach = MediaConfig.ATTACH_WALL;
             } else {
                 yaw = yawTowardsPlayer(player);
+                attach = face == Direction.UP ? MediaConfig.ATTACH_FLOOR : MediaConfig.ATTACH_CEILING;
             }
         } else {
             Vec3 eye = player.getEyePosition(partialTick);
@@ -98,7 +100,7 @@ public final class MountRaycast {
             yaw = yawTowardsPlayer(player);
         }
         if (!level.getBlockState(pos).isAir()) return Optional.empty();
-        return Optional.of(new PlacementTarget(pos, yaw, onWall));
+        return Optional.of(new PlacementTarget(pos, yaw, attach));
     }
 
     /** Orientacja, w której przód obrazu (+Z lokalnie) wskazuje kierunek {@code dir}. */

@@ -14,7 +14,12 @@ import net.minecraft.util.Mth;
 public final class MediaConfig {
     /** Selektor 3×3 czytany wierszami od góry: 0 lewy-górny … 7 dół-środek … 8 prawy-dolny. */
     public static final int ANCHOR_DEFAULT = 7;
-    private static final int VERSION = 1;
+    private static final int VERSION = 2;
+
+    /** Sposób postawienia (wyznaczany przy stawianiu, nie przez edycję). */
+    public static final int ATTACH_AIR = 0, ATTACH_FLOOR = 1, ATTACH_WALL = 2, ATTACH_CEILING = 3;
+    /** Kotwica „góra-środek” – domyślna dla obrazów zawieszonych pod sufitem. */
+    public static final int ANCHOR_TOP_CENTER = 1;
 
     /** Rodzaj źródła – na przyszłość (filmy). */
     public String sourceType = "image";
@@ -35,11 +40,13 @@ public final class MediaConfig {
 
     /** Orientacja bazowa wyznaczana przy stawianiu (stopnie wokół osi Y świata). */
     public float baseYaw;
+    /** Na czym postawiono: powietrze, podłoga, ściana (obraz przylega do ściany), sufit (obraz wisi). */
+    public int attach = ATTACH_AIR;
 
     public int anchor = ANCHOR_DEFAULT;
     /** 0..1 */
     public float opacity = 1f;
-    public boolean doubleSided = false;
+    public boolean doubleSided = true;
     /** 1..256 bloków */
     public int renderRange = 64;
 
@@ -63,13 +70,14 @@ public final class MediaConfig {
         return c;
     }
 
-    /** Konfiguracja do ponownego postawienia: ręczne obroty X/Y/Z wracają do 0°. */
-    public MediaConfig copyForPlacement(float newBaseYaw) {
+    /** Konfiguracja do ponownego postawienia: ręczne obroty X/Y/Z wracają do 0°, orientacja od nowa. */
+    public MediaConfig copyForPlacement(float newBaseYaw, int newAttach) {
         MediaConfig c = copy();
         c.rotX = 0f;
         c.rotY = 0f;
         c.rotZ = 0f;
         c.baseYaw = newBaseYaw;
+        c.attach = newAttach;
         return c;
     }
 
@@ -88,6 +96,7 @@ public final class MediaConfig {
         rotZ = wrap(rotZ);
         baseYaw = wrap(baseYaw);
         anchor = Mth.clamp(anchor, 0, 8);
+        attach = Mth.clamp(attach, ATTACH_AIR, ATTACH_CEILING);
         opacity = clampFinite(opacity, 0f, 1f, 1f);
         renderRange = Mth.clamp(renderRange, 1, MediaDisplayConfig.maxRenderRange());
         if (mediaId.length() > 64 || !mediaId.matches("[0-9a-f]*")) {
@@ -122,6 +131,7 @@ public final class MediaConfig {
         t.putFloat("ry", rotY);
         t.putFloat("rz", rotZ);
         t.putFloat("yaw", baseYaw);
+        t.putInt("attach", attach);
         t.putInt("anchor", anchor);
         t.putFloat("opacity", opacity);
         t.putBoolean("double", doubleSided);
@@ -142,9 +152,11 @@ public final class MediaConfig {
         rotY = t.getFloat("ry");
         rotZ = t.getFloat("rz");
         baseYaw = t.getFloat("yaw");
+        attach = t.getInt("attach");
         anchor = t.contains("anchor") ? t.getInt("anchor") : ANCHOR_DEFAULT;
         opacity = t.contains("opacity") ? t.getFloat("opacity") : 1f;
-        doubleSided = t.getBoolean("double");
+        // Wersja 1 miała domyślnie jedną stronę i nie dało się tego zmienić – przechodzimy na dwie.
+        doubleSided = !t.contains("double") || t.getInt("v") < 2 || t.getBoolean("double");
         renderRange = t.contains("range") ? t.getInt("range") : 64;
     }
 
