@@ -920,7 +920,7 @@ public class LibraryScreen extends Screen {
 
     /** Miniatura (albo pełny obraz w podglądzie) dopasowana proporcjami do pola. */
     private void drawImage(GuiGraphics g, MediaEntry e, int x, int y, int w, int h, boolean full) {
-        ResourceLocation tex = full ? MediaTextureManager.get(e.id()) : null;
+        ResourceLocation tex = full ? MediaTextureManager.preview(e.id()) : null; // GIF animowany w podglądzie
         if (tex == null) tex = MediaTextureManager.getThumbnail(e.id());
         if (tex == null) {
             String s = e.format().displayName;

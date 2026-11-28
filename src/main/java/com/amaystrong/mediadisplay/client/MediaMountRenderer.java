@@ -38,10 +38,13 @@ public class MediaMountRenderer implements BlockEntityRenderer<MediaMountBlockEn
         drawImage(pose, buffers, be.getConfig(), 1f, false);
     }
 
-    /** Tekstura do wyświetlenia: pełny obraz z cache, do tego czasu miniatura, a bez niej plansza „pobieranie”. */
+    /**
+     * Tekstura do wyświetlenia: pełny obraz z cache (GIF – bieżąca klatka wg wspólnego czasu gry), do tego czasu
+     * miniatura, a bez niej plansza „pobieranie”.
+     */
     public static ResourceLocation textureFor(MediaConfig c) {
         if (!c.hasMedia()) return NO_MEDIA;
-        ResourceLocation full = MediaTextureManager.get(c.mediaId);
+        ResourceLocation full = MediaTextureManager.frame(c.mediaId, c);
         if (full == null) full = MediaTextureManager.getThumbnail(c.mediaId);
         return full != null ? full : LOADING;
     }

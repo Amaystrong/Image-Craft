@@ -25,7 +25,7 @@ Gotowy plik: `build/libs/mediadisplay-<wersja>.jar`. Każdy push buduje jar w Gi
 | 5. GUI | Centralny edytor, DragNumberField, zakładki, historia | gotowe |
 | 6. Multiplayer | Blokady, autozapis, synchronizacja, kontrola serwerowa | gotowe |
 | 7. Biblioteka | Kopiowanie, tooltip, import OP, zaznaczanie, usuwanie | gotowe |
-| 8. GIF i testy | Synchronizacja czasu, optymalizacja, testy łącza | – |
+| 8. GIF i testy | Synchronizacja czasu, optymalizacja, testy łącza | gotowe (testy w grze) |
 
 ## Stawianie
 
@@ -41,6 +41,14 @@ pomarańczowy obrys z kłódką). Podgląd 3D po lewej (LPM – obrót kamery, k
 zakładki po prawej. Pola liczbowe: przeciąganie LPM w lewo/prawo (ALT 0,1×, SHIFT 10×), strzałki ‹ ›, dwuklik –
 wpis, MMB – reset, ESC w trakcie przeciągania – anulowanie. CTRL+Z / CTRL+SHIFT+Z – 10 operacji, historia znika po
 zamknięciu. CTRL+V – link, plik albo obraz ze schowka (tylko OP). Autozapis do 20 razy na sekundę.
+
+## Animacja GIF
+
+GIF-y są animowane w świecie, w edytorze i w podglądzie biblioteki. Faza liczona jest z czasu gry serwera, więc
+wszyscy gracze (także dołączający później) widzą tę samą klatkę. Zakładka *Animacja* w edytorze: prędkość
+(0,1–4×), pauza / wznowienie, od początku, zapętlenie (bez pętli animacja zatrzymuje się na ostatniej klatce).
+Kopia i preset zachowują ustawienia animacji. Klatki trafiają do karty graficznej stopniowo; GIF większy niż limit
+`gifMemoryMb` (domyślnie 128 MB, `config/mediadisplay-client.toml`) jest proporcjonalnie zmniejszany.
 
 ## Biblioteka
 

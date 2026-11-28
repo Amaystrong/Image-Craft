@@ -57,6 +57,17 @@ public final class MediaConfig {
     /** 1..256 bloków */
     public int renderRange = 64;
 
+    // --- Animacja GIF: wszyscy liczą fazę z tego samego czasu gry serwera ---
+    public static final float MIN_ANIM_SPEED = 0.1f, MAX_ANIM_SPEED = 4f;
+    /** Prędkość odtwarzania (1 = oryginalna). */
+    public float animSpeed = 1f;
+    public boolean animLoop = true;
+    public boolean animPaused;
+    /** Czas gry w ms (tick × 50), w którym animacja była na początku (0 = wspólny zegar dla wszystkich kopii). */
+    public long animStart;
+    /** Czas animacji w ms (przed zapętleniem) zatrzymany pauzą. */
+    public long animPausedAt;
+
     /** Obraz leży płasko (na podłodze albo na suficie). */
     public boolean flat() {
         return Math.abs(basePitch) > 45f;
@@ -206,6 +217,8 @@ public final class MediaConfig {
         attach = Mth.clamp(attach, ATTACH_AIR, ATTACH_CEILING);
         opacity = clampFinite(opacity, 0f, 1f, 1f);
         renderRange = Mth.clamp(renderRange, 1, MediaDisplayConfig.maxRenderRange());
+        animSpeed = clampFinite(animSpeed, MIN_ANIM_SPEED, MAX_ANIM_SPEED, 1f);
+        animPausedAt = Math.max(0L, animPausedAt);
         if (mediaId.length() > 64 || !mediaId.matches("[0-9a-f]*")) {
             mediaId = "";
         }
@@ -244,6 +257,11 @@ public final class MediaConfig {
         t.putFloat("opacity", opacity);
         t.putBoolean("double", doubleSided);
         t.putInt("range", renderRange);
+        t.putFloat("aspeed", animSpeed);
+        t.putBoolean("aloop", animLoop);
+        t.putBoolean("apause", animPaused);
+        t.putLong("astart", animStart);
+        t.putLong("apos", animPausedAt);
         return t;
     }
 
@@ -267,6 +285,52 @@ public final class MediaConfig {
         // Wersja 1 miała domyślnie jedną stronę i nie dało się tego zmienić – przechodzimy na dwie.
         doubleSided = !t.contains("double") || t.getInt("v") < 2 || t.getBoolean("double");
         renderRange = t.contains("range") ? t.getInt("range") : 64;
+        animSpeed = t.contains("aspeed") ? t.getFloat("aspeed") : 1f;
+        animLoop = !t.contains("aloop") || t.getBoolean("aloop");
+        animPaused = t.getBoolean("apause");
+        animStart = t.getLong("astart");
+        animPausedAt = t.getLong("apos");
+    }
+
+    /** Czas animacji w ms (bez zapętlenia) dla podanego czasu gry w tickach. */
+    public long animElapsedMs(double gameTicks) {
+        if (animPaused) return animPausedAt;
+        return Math.max(0L, (long) ((gameTicks * 50.0 - animStart) * animSpeed));
+    }
+
+    /** Pauza / wznowienie bez przeskoku klatki. */
+    public void setAnimPaused(boolean paused, double gameTicks) {
+        if (paused == animPaused) return;
+        if (paused) {
+            animPausedAt = animElapsedMs(gameTicks);
+            animPaused = true;
+        } else {
+            animPaused = false;
+            animStart = startFor(animPausedAt, animSpeed, gameTicks);
+        }
+    }
+
+    /** Zmiana prędkości bez przeskoku klatki. */
+    public void setAnimSpeed(float speed, double gameTicks) {
+        float s = Mth.clamp(speed, MIN_ANIM_SPEED, MAX_ANIM_SPEED);
+        if (!animPaused) {
+            long elapsed = animElapsedMs(gameTicks);
+            animSpeed = s;
+            animStart = startFor(elapsed, s, gameTicks);
+        } else {
+            animSpeed = s;
+        }
+    }
+
+    /** Od pierwszej klatki (także po zatrzymaniu na ostatniej bez zapętlenia). */
+    public void restartAnim(double gameTicks) {
+        animPaused = false;
+        animPausedAt = 0L;
+        animStart = (long) Math.floor(gameTicks * 50.0);
+    }
+
+    private static long startFor(long elapsedMs, float speed, double gameTicks) {
+        return Math.round(gameTicks * 50.0 - elapsedMs / (double) speed);
     }
 
     public static MediaConfig fromTag(CompoundTag t) {
