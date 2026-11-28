@@ -1,0 +1,81 @@
+package com.amaystrong.mediadisplay.client.gui;
+
+import com.amaystrong.mediadisplay.client.MediaMountRenderer;
+import com.amaystrong.mediadisplay.data.MediaConfig;
+import net.minecraft.util.Mth;
+import org.joml.Matrix3f;
+import org.joml.Vector3f;
+
+/**
+ * Geometria obrazu w „układzie bazowym” mocowania: początek w punkcie odniesienia bloku
+ * (środek dolnej ściany, pod sufitem – górnej), osie obrócone o orientację bazową. Tak samo liczy renderer.
+ */
+public final class EditorMath {
+    private EditorMath() {}
+
+    /** Obrót obrazu wokół punktu zakotwiczenia: Y, potem X, potem Z (lokalne osie). */
+    public static Matrix3f rotation(MediaConfig c) {
+        return new Matrix3f()
+                .rotateY(c.rotY * Mth.DEG_TO_RAD)
+                .rotateX(c.rotX * Mth.DEG_TO_RAD)
+                .rotateZ(c.rotZ * Mth.DEG_TO_RAD);
+    }
+
+    /** Położenie punktu zakotwiczenia w układzie bazowym. */
+    public static Vector3f anchorPoint(MediaConfig c) {
+        float inset = c.attach == MediaConfig.ATTACH_WALL ? -MediaMountRenderer.WALL_INSET : 0f;
+        return new Vector3f(c.offsetX, c.offsetY, c.offsetZ + inset);
+    }
+
+    /** Punkt obrazu: (s, t) od 0 do 1, od lewego-dolnego rogu. */
+    public static Vector3f imagePoint(MediaConfig c, float s, float t) {
+        Vector3f local = new Vector3f((s - c.anchorU()) * c.scaleX, (t - c.anchorV()) * c.scaleY, 0f);
+        return rotation(c).transform(local).add(anchorPoint(c));
+    }
+
+    /**
+     * Zmiana punktu zakotwiczenia bez przeskoku obrazu: przesunięcie kompensuje różnicę,
+     * więc obraz zostaje na miejscu, a zmienia się tylko kierunek dalszego skalowania i środek obrotu.
+     */
+    public static void changeAnchor(MediaConfig c, int newAnchor) {
+        float newU = (newAnchor % 3) * 0.5f;
+        float newV = 1f - (newAnchor / 3) * 0.5f;
+        Vector3f d = rotation(c).transform(new Vector3f((newU - c.anchorU()) * c.scaleX, (newV - c.anchorV()) * c.scaleY, 0f));
+        c.offsetX += d.x;
+        c.offsetY += d.y;
+        c.offsetZ += d.z;
+        c.anchor = newAnchor;
+    }
+
+    /** Edytowana oś (do wyróżnienia w podglądzie i w świecie). */
+    public enum AxisKind {
+        OFFSET_X(0xFFFF5A5A), OFFSET_Y(0xFF5AD25A), OFFSET_Z(0xFF5A9BFF),
+        ROT_X(0xFFFF5A5A), ROT_Y(0xFF5AD25A), ROT_Z(0xFF5A9BFF),
+        SCALE_X(0xFFFF5A5A), SCALE_Y(0xFF5AD25A);
+
+        public final int color;
+
+        AxisKind(int color) {
+            this.color = color;
+        }
+
+        /** Kierunek osi w układzie bazowym (jednostkowy). */
+        public Vector3f direction(MediaConfig c) {
+            return switch (this) {
+                case OFFSET_X -> new Vector3f(1, 0, 0);
+                case OFFSET_Y, ROT_Y -> new Vector3f(0, 1, 0);
+                case OFFSET_Z -> new Vector3f(0, 0, 1);
+                case ROT_X -> new Matrix3f().rotateY(c.rotY * Mth.DEG_TO_RAD).transform(new Vector3f(1, 0, 0));
+                case ROT_Z -> new Matrix3f().rotateY(c.rotY * Mth.DEG_TO_RAD).rotateX(c.rotX * Mth.DEG_TO_RAD)
+                        .transform(new Vector3f(0, 0, 1));
+                case SCALE_X -> rotation(c).transform(new Vector3f(1, 0, 0));
+                case SCALE_Y -> rotation(c).transform(new Vector3f(0, 1, 0));
+            };
+        }
+
+        /** Połowa długości rysowanej osi. */
+        public float halfLength(MediaConfig c) {
+            return Math.max(c.scaleX, c.scaleY) * 0.5f + 1.5f;
+        }
+    }
+}

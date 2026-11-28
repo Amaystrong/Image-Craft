@@ -2,7 +2,9 @@ package com.amaystrong.mediadisplay.network;
 
 import com.amaystrong.mediadisplay.block.MediaMountBlockEntity;
 import net.minecraft.core.BlockPos;
+import com.amaystrong.mediadisplay.server.EditLocks;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.network.NetworkEvent;
 
@@ -24,7 +26,12 @@ public record RemoveMountPacket(BlockPos pos) {
         if (player == null || !ModNetwork.holdsMediaItem(player) || !ModNetwork.inEditRange(player, p.pos)) return;
         MediaMountBlockEntity be = ModNetwork.mountAt(player, p.pos);
         if (be == null || !player.level().mayInteract(player, p.pos)) return;
-        // TODO etap 6: odmowa, gdy wystąpienie jest zablokowane przez innego edytora.
+        String holder = EditLocks.lockedByOther(player, p.pos);
+        if (holder != null) {
+            player.displayClientMessage(Component.translatable("message.mediadisplay.locked", holder), true);
+            return;
+        }
         player.level().removeBlock(p.pos, false);
+        EditLocks.forget(player.level().dimension(), p.pos, player.server);
     }
 }

@@ -4,6 +4,7 @@ import com.amaystrong.mediadisplay.data.MediaConfig;
 import com.amaystrong.mediadisplay.registry.ModBlockEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
@@ -54,6 +55,18 @@ public class MediaMountBlockEntity extends BlockEntity {
     @Override
     public Packet<ClientGamePacketListener> getUpdatePacket() {
         return ClientboundBlockEntityDataPacket.create(this);
+    }
+
+    @Override
+    public void onDataPacket(Connection net, ClientboundBlockEntityDataPacket pkt) {
+        // Edytor tego klienta ma pierwszeństwo – opóźnione echo z serwera nie cofa podglądu w trakcie przeciągania.
+        if (worldPosition.equals(MountTracker.editing())) return;
+        super.onDataPacket(net, pkt);
+    }
+
+    /** Lokalny podgląd edycji (tylko klient). */
+    public void setClientPreview(MediaConfig preview) {
+        this.config = preview;
     }
 
     @Override

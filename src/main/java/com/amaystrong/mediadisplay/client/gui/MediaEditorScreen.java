@@ -1,0 +1,936 @@
+package com.amaystrong.mediadisplay.client.gui;
+
+import com.amaystrong.mediadisplay.MediaDisplay;
+import com.amaystrong.mediadisplay.MediaDisplayConfig;
+import com.amaystrong.mediadisplay.block.MediaMountBlockEntity;
+import com.amaystrong.mediadisplay.block.MountTracker;
+import com.amaystrong.mediadisplay.client.ClientUpload;
+import com.amaystrong.mediadisplay.data.MediaConfig;
+import com.amaystrong.mediadisplay.media.ClientCatalog;
+import com.amaystrong.mediadisplay.media.MediaEntry;
+import com.amaystrong.mediadisplay.network.CloseEditorPacket;
+import com.amaystrong.mediadisplay.network.ImportUrlPacket;
+import com.amaystrong.mediadisplay.network.ModNetwork;
+import com.amaystrong.mediadisplay.network.UpdateMountPacket;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.Util;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+import org.lwjgl.PointerBuffer;
+import org.lwjgl.system.MemoryStack;
+import org.lwjgl.util.tinyfd.TinyFileDialogs;
+
+import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.DoubleConsumer;
+import java.util.function.DoubleSupplier;
+import java.util.function.Supplier;
+
+/**
+ * Centralny edytor wystąpienia (PPM z Media Item na obrazie): podgląd 3D po lewej, konfiguracja w zakładkach po prawej.
+ * Bez przycisków Zapisz/Anuluj – autozapis (do 20 aktualizacji/s w trakcie przeciągania, wartość końcowa po puszczeniu
+ * LPM i przy zamknięciu). Historia CTRL+Z / CTRL+SHIFT+Z: 10 operacji, czyszczona po wyjściu z edytora.
+ */
+public class MediaEditorScreen extends Screen {
+    private static final int HISTORY_LIMIT = 10;
+    private static final long SEND_INTERVAL_MS = 50;
+    private static final long HEARTBEAT_MS = 10_000;
+    private static final long STATUS_MS = 6_000;
+    private static final int LOCK_GRACE_TICKS = 40;
+
+    private static final int C_WINDOW = 0xF2161A21;
+    private static final int C_BORDER = 0xFF2E3440;
+    private static final int C_TEXT = 0xFFE6EAF0;
+    private static final int C_MUTED = 0xFF8E98A6;
+    private static final int C_HEADER = 0xFFB8C2CF;
+    private static final int C_ACCENT = 0xFF4CAF50;
+    private static final int C_ERROR = 0xFFFF6B6B;
+    private static final int C_OK = 0xFF9BE39E;
+    private static final int C_X = 0xFFFF5A5A, C_Y = 0xFF5AD25A, C_Z = 0xFF5A9BFF;
+    private static final int ROW_H = 11;
+    private static final int ROW_STEP = 13;
+    private static final int HEADER_STEP = 12;
+
+    private enum Tab {
+        MEDIA("media"), TRANSFORM("transform"), LOOK("look"), VISIBILITY("visibility"), ANIMATION("animation"), LIBRARY("library");
+
+        final Component title;
+
+        Tab(String key) {
+            this.title = Component.translatable("gui.mediadisplay.tab." + key);
+        }
+    }
+
+    private record UiText(int x, int y, int w, Supplier<Component> text, int color) {}
+
+    @Nullable
+    private static MediaEditorScreen current;
+    private static Tab lastTab = Tab.TRANSFORM;
+    @Nullable
+    private static String lastDirectory;
+
+    private final BlockPos pos;
+    private final MediaConfig working;
+    private final Deque<MediaConfig> undo = new ArrayDeque<>();
+    private final Deque<MediaConfig> redo = new ArrayDeque<>();
+    @Nullable
+    private MediaConfig opSnapshot;
+    private float opAspect = 1f;
+    private CompoundTag lastSentTag;
+    private boolean dirty;
+    private long lastSendMs;
+    private long lastHeartbeatMs;
+    private boolean closed;
+    private int ticksOpen;
+
+    private Tab tab;
+    private final EditorPreview preview = new EditorPreview();
+    private final List<DragNumberField> fields = new ArrayList<>();
+    private final Map<DragNumberField, EditorMath.AxisKind> fieldAxes = new HashMap<>();
+    private final List<UiText> texts = new ArrayList<>();
+    private final List<int[]> tabRects = new ArrayList<>();
+    @Nullable
+    private EditBox urlBox;
+    private String urlText = "";
+    @Nullable
+    private LibraryGrid grid;
+
+    @Nullable
+    private Component status;
+    private int statusColor;
+    private long statusUntil;
+
+    @Nullable
+    private String pendingSha;
+    @Nullable
+    private Set<String> pendingKnown;
+    private long pendingUntil;
+
+    private int winX, winY, winW, winH;
+    private int panelX, panelY, panelW, panelH;
+
+    private MediaEditorScreen(BlockPos pos, MediaConfig config) {
+        super(Component.translatable("gui.mediadisplay.title"));
+        this.pos = pos.immutable();
+        this.working = config.copy();
+        this.lastSentTag = working.save(new CompoundTag());
+        this.tab = working.hasMedia() ? lastTab : Tab.MEDIA;
+    }
+
+    /** Serwer przyznał blokadę edycji – otwórz edytor. */
+    public static void open(BlockPos pos, MediaConfig config) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.level == null) {
+            if (mc.getConnection() != null) ModNetwork.CHANNEL.sendToServer(new CloseEditorPacket(pos, false));
+            return;
+        }
+        mc.setScreen(new MediaEditorScreen(pos, config));
+    }
+
+    @Nullable
+    public static MediaEditorScreen current() {
+        return current;
+    }
+
+    public BlockPos pos() {
+        return pos;
+    }
+
+    public MediaConfig working() {
+        return working;
+    }
+
+    /** Komunikat MediaDisplay (import, przesyłanie, błędy) – pokazywany w linii stanu edytora. */
+    public static void onStatus(Component message) {
+        MediaEditorScreen s = current;
+        if (s == null) return;
+        boolean error = message.getContents() instanceof TranslatableContents tc && tc.getKey().startsWith("error.");
+        s.setStatus(message, error ? C_ERROR : C_OK);
+    }
+
+    private void setStatus(Component message, int color) {
+        status = message;
+        statusColor = color;
+        statusUntil = Util.getMillis() + STATUS_MS;
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+
+    // ================================================================== układ
+
+    @Override
+    protected void init() {
+        current = this;
+        MountTracker.setEditing(pos);
+        applyPreview();
+
+        fields.clear();
+        fieldAxes.clear();
+        texts.clear();
+        tabRects.clear();
+        urlBox = null;
+        grid = null;
+
+        winW = Math.min(width - 12, 440);
+        winH = Math.min(height - 10, 256);
+        winX = (width - winW) / 2;
+        winY = (height - winH) / 2;
+
+        // Zakładki – szerokość proporcjonalna do nazwy.
+        int tabsY = winY + 17;
+        int avail = winW - 12;
+        int labels = 0;
+        for (Tab t : Tab.values()) labels += font.width(t.title);
+        int pad = Math.max(4, (avail - labels) / Tab.values().length);
+        int tx = winX + 6;
+        for (Tab t : Tab.values()) {
+            int tw = font.width(t.title) + pad;
+            tabRects.add(new int[]{tx, tabsY, tw, 13});
+            tx += tw;
+        }
+
+        int bodyY = tabsY + 18;
+        int footerY = winY + winH - 12;
+        int bodyH = footerY - 4 - bodyY;
+        int previewW = Math.max(110, (int) (winW * 0.42f));
+        preview.setBounds(winX + 6, bodyY, previewW, bodyH);
+        panelX = winX + 6 + previewW + 8;
+        panelY = bodyY;
+        panelW = winX + winW - 6 - panelX;
+        panelH = bodyH;
+
+        switch (tab) {
+            case MEDIA -> initMedia();
+            case TRANSFORM -> initTransform();
+            case LOOK -> initLook();
+            case VISIBILITY -> initVisibility();
+            case ANIMATION -> initAnimation();
+            case LIBRARY -> initLibrary();
+        }
+    }
+
+    private void switchTab(Tab t) {
+        if (t == tab) return;
+        releaseFields();
+        tab = t;
+        lastTab = t;
+        rebuildWidgets();
+    }
+
+    private void header(int x, int y, String key) {
+        texts.add(new UiText(x, y, 0, () -> Component.translatable(key), C_HEADER));
+    }
+
+    private int info(int x, int y, int w, Supplier<Component> text, int color) {
+        texts.add(new UiText(x, y, w, text, color));
+        int lines = font.split(text.get(), w).size();
+        return y + Math.max(1, lines) * 10;
+    }
+
+    private DragNumberField field(int x, int y, int w, String label, int color, int labelWidth, @Nullable EditorMath.AxisKind axis,
+                                  DoubleSupplier getter, DoubleConsumer setter, double sensitivity, double step,
+                                  double min, double max, DoubleSupplier reset, boolean wrap, String format, String unit) {
+        DragNumberField f = new DragNumberField(x, y, w, ROW_H, Component.literal(label), color, labelWidth, getter, setter,
+                sensitivity, step, min, max, reset, wrap, format, unit, fieldListener);
+        fields.add(f);
+        if (axis != null) fieldAxes.put(f, axis);
+        addRenderableWidget(f);
+        return f;
+    }
+
+    private void initTransform() {
+        double minS = MediaDisplayConfig.minScale(), maxS = MediaDisplayConfig.maxScale();
+        double maxO = MediaDisplayConfig.maxOffset();
+        int need = 4 * HEADER_STEP + 8 * ROW_STEP + 6 + AnchorSelector.SIZE;
+        boolean twoCols = panelH < need;
+        int colW = twoCols ? (panelW - 8) / 2 : panelW;
+        int x = panelX, y = panelY;
+
+        header(x, y, "gui.mediadisplay.scale");
+        addRenderableWidget(new FlatButton(x + colW - 70, y - 2, 70, 11,
+                () -> Component.translatable(working.lockAspect ? "gui.mediadisplay.aspect_on" : "gui.mediadisplay.aspect_off"),
+                () -> change(() -> working.lockAspect = !working.lockAspect), () -> working.lockAspect));
+        y += HEADER_STEP;
+        field(x, y, colW, "X", C_X, 12, EditorMath.AxisKind.SCALE_X, () -> working.scaleX, v -> setScale(true, v),
+                0.01, 1, minS, maxS, () -> defaultScale(true), false, "%.2f", "");
+        y += ROW_STEP;
+        field(x, y, colW, "Y", C_Y, 12, EditorMath.AxisKind.SCALE_Y, () -> working.scaleY, v -> setScale(false, v),
+                0.01, 1, minS, maxS, () -> defaultScale(false), false, "%.2f", "");
+        y += ROW_STEP + 2;
+
+        header(x, y, "gui.mediadisplay.offset");
+        y += HEADER_STEP;
+        field(x, y, colW, "X", C_X, 12, EditorMath.AxisKind.OFFSET_X, () -> working.offsetX, v -> working.offsetX = (float) v,
+                0.01, 1, -maxO, maxO, () -> 0, false, "%.2f", "");
+        y += ROW_STEP;
+        field(x, y, colW, "Y", C_Y, 12, EditorMath.AxisKind.OFFSET_Y, () -> working.offsetY, v -> working.offsetY = (float) v,
+                0.01, 1, -maxO, maxO, () -> 0, false, "%.2f", "");
+        y += ROW_STEP;
+        field(x, y, colW, "Z", C_Z, 12, EditorMath.AxisKind.OFFSET_Z, () -> working.offsetZ, v -> working.offsetZ = (float) v,
+                0.01, 1, -maxO, maxO, () -> 0, false, "%.2f", "");
+        y += ROW_STEP + 2;
+
+        int leftBottom = y;
+        if (twoCols) {
+            x = panelX + colW + 8;
+            y = panelY;
+        }
+        header(x, y, "gui.mediadisplay.rotation");
+        y += HEADER_STEP;
+        field(x, y, colW, "X", C_X, 12, EditorMath.AxisKind.ROT_X, () -> working.rotX, v -> working.rotX = (float) v,
+                0.5, 1, -180, 180, () -> 0, true, "%.1f", "°");
+        y += ROW_STEP;
+        field(x, y, colW, "Y", C_Y, 12, EditorMath.AxisKind.ROT_Y, () -> working.rotY, v -> working.rotY = (float) v,
+                0.5, 1, -180, 180, () -> 0, true, "%.1f", "°");
+        y += ROW_STEP;
+        field(x, y, colW, "Z", C_Z, 12, EditorMath.AxisKind.ROT_Z, () -> working.rotZ, v -> working.rotZ = (float) v,
+                0.5, 1, -180, 180, () -> 0, true, "%.1f", "°");
+        y += ROW_STEP + 2;
+
+        // Punkt zakotwiczenia na całą szerokość panelu, pod kolumnami.
+        x = panelX;
+        y = Math.max(y, leftBottom);
+        header(x, y, "gui.mediadisplay.anchor");
+        addRenderableWidget(new FlatButton(x + panelW - 64, y - 2, 64, 11,
+                () -> Component.translatable("gui.mediadisplay.anchor_default"), () -> pickAnchor(defaultAnchor()),
+                () -> working.anchor == defaultAnchor()));
+        y += HEADER_STEP;
+        addRenderableWidget(new AnchorSelector(x, y, () -> working.anchor, this::pickAnchor));
+        int ix = x + AnchorSelector.SIZE + 8;
+        int iw = panelW - AnchorSelector.SIZE - 8;
+        info(ix, y + (AnchorSelector.SIZE - 8) / 2, iw, () -> Component.translatable("gui.mediadisplay.anchor." + working.anchor), C_TEXT);
+    }
+
+    private void initLook() {
+        int x = panelX, y = panelY;
+        header(x, y, "gui.mediadisplay.opacity");
+        y += HEADER_STEP;
+        field(x, y, panelW, "", C_TEXT, 0, null, () -> working.opacity * 100.0, v -> working.opacity = (float) (v / 100.0),
+                0.5, 1, 0, 100, () -> 100, false, "%.0f", "%");
+        y += ROW_STEP + 6;
+        header(x, y, "gui.mediadisplay.fullbright");
+        y += HEADER_STEP;
+        info(x, y, panelW, () -> Component.translatable("gui.mediadisplay.fullbright_info"), C_MUTED);
+    }
+
+    private void initVisibility() {
+        int x = panelX, y = panelY;
+        int half = (panelW - 4) / 2;
+        header(x, y, "gui.mediadisplay.sides");
+        y += HEADER_STEP;
+        addRenderableWidget(new FlatButton(x, y, half, 12, () -> Component.translatable("gui.mediadisplay.sides_one"),
+                () -> change(() -> working.doubleSided = false), () -> !working.doubleSided));
+        addRenderableWidget(new FlatButton(x + half + 4, y, half, 12, () -> Component.translatable("gui.mediadisplay.sides_two"),
+                () -> change(() -> working.doubleSided = true), () -> working.doubleSided));
+        y += 16;
+        y = info(x, y, panelW, () -> Component.translatable("gui.mediadisplay.sides_info"), C_MUTED) + 6;
+
+        header(x, y, "gui.mediadisplay.range");
+        y += HEADER_STEP;
+        field(x, y, panelW, "", C_TEXT, 0, null, () -> working.renderRange, v -> working.renderRange = (int) Math.round(v),
+                0.5, 1, 1, MediaDisplayConfig.maxRenderRange(), () -> 64, false, "%.0f", " bl.");
+        y += ROW_STEP + 6;
+        header(x, y, "gui.mediadisplay.edit_range");
+        y += HEADER_STEP;
+        info(x, y, panelW, () -> Component.translatable("gui.mediadisplay.edit_range_info", (int) MediaDisplay.EDIT_RANGE), C_MUTED);
+    }
+
+    private void initAnimation() {
+        int x = panelX, y = panelY;
+        header(x, y, "gui.mediadisplay.tab.animation");
+        y += HEADER_STEP;
+        info(x, y, panelW, () -> {
+            MediaEntry e = ClientCatalog.get(working.mediaId);
+            if (e != null && e.format().animated()) return Component.translatable("gui.mediadisplay.animation_gif", e.frames());
+            return Component.translatable("gui.mediadisplay.animation_static");
+        }, C_MUTED);
+    }
+
+    private void initLibrary() {
+        int x = panelX, y = panelY;
+        header(x, y, "gui.mediadisplay.tab.library");
+        y += HEADER_STEP;
+        y = info(x, y, panelW, () -> Component.translatable("gui.mediadisplay.library_info"), C_MUTED) + 6;
+        addRenderableWidget(new FlatButton(x, y, Math.min(panelW, 150), 13, () -> Component.translatable("gui.mediadisplay.library_goto"),
+                () -> switchTab(Tab.MEDIA)));
+    }
+
+    private void initMedia() {
+        int x = panelX, y = panelY;
+        boolean op = isOp();
+        info(x, y, panelW, () -> {
+            MediaEntry e = ClientCatalog.get(working.mediaId);
+            if (e != null) return Component.translatable("gui.mediadisplay.media_name", e.name());
+            if (working.hasMedia()) return Component.translatable("gui.mediadisplay.media_missing", working.mediaId.substring(0, 8));
+            return Component.translatable("gui.mediadisplay.media_none");
+        }, C_TEXT);
+        y += 10;
+        info(x, y, panelW, () -> {
+            MediaEntry e = ClientCatalog.get(working.mediaId);
+            if (e == null) return Component.empty();
+            return Component.translatable("gui.mediadisplay.media_info", e.format().displayName, e.resolution(), formatSize(e.size()));
+        }, C_MUTED);
+        y += 13;
+
+        int buttonW = 52;
+        urlBox = new EditBox(font, x + 1, y + 1, panelW - buttonW - 6, 11, Component.translatable("gui.mediadisplay.url_hint"));
+        urlBox.setMaxLength(2048);
+        urlBox.setValue(urlText);
+        urlBox.setResponder(s -> urlText = s);
+        urlBox.setHint(Component.translatable("gui.mediadisplay.url_hint").withStyle(s -> s.withColor(0x6B7380)));
+        urlBox.setEditable(op);
+        urlBox.active = op;
+        addRenderableWidget(urlBox);
+        FlatButton importButton = addRenderableWidget(new FlatButton(x + panelW - buttonW, y, buttonW, 13,
+                () -> Component.translatable("gui.mediadisplay.import"), this::importUrl));
+        importButton.active = op;
+        y += 17;
+
+        int half = (panelW - 4) / 2;
+        FlatButton fileButton = addRenderableWidget(new FlatButton(x, y, half, 13,
+                () -> Component.translatable("gui.mediadisplay.file"), this::pickFile));
+        FlatButton pasteButton = addRenderableWidget(new FlatButton(x + half + 4, y, half, 13,
+                () -> Component.translatable("gui.mediadisplay.paste"), this::paste));
+        fileButton.active = op;
+        pasteButton.active = op;
+        if (!op) {
+            Tooltip tip = Tooltip.create(Component.translatable("error.mediadisplay.no_permission"));
+            fileButton.setTooltip(tip);
+            pasteButton.setTooltip(tip);
+            importButton.setTooltip(tip);
+        }
+        y += 17;
+        if (!op) {
+            y = info(x, y, panelW, () -> Component.translatable("gui.mediadisplay.op_only"), C_MUTED) + 2;
+        }
+
+        texts.add(new UiText(x, y, 0, () -> Component.translatable("gui.mediadisplay.library_header",
+                grid == null ? 0 : grid.count()), C_HEADER));
+        y += HEADER_STEP;
+        grid = addRenderableWidget(new LibraryGrid(x, y, panelW, Math.max(34, panelY + panelH - y),
+                () -> working.mediaId, this::selectMedia));
+    }
+
+    // ================================================================== operacje i historia
+
+    private final DragNumberField.Listener fieldListener = new DragNumberField.Listener() {
+        @Override
+        public void begin(DragNumberField field) {
+            beginOp();
+        }
+
+        @Override
+        public void live(DragNumberField field) {
+            applyPreview();
+            sendUpdate(false);
+        }
+
+        @Override
+        public void commit(DragNumberField field) {
+            commitOp();
+        }
+
+        @Override
+        public void cancel(DragNumberField field) {
+            cancelOp();
+        }
+    };
+
+    private void beginOp() {
+        if (opSnapshot == null) opSnapshot = working.copy();
+        opAspect = working.scaleX > 0f ? working.scaleY / working.scaleX : 1f;
+    }
+
+    private void commitOp() {
+        applyPreview();
+        if (opSnapshot != null && !same(opSnapshot, working)) {
+            push(undo, opSnapshot);
+            redo.clear();
+        }
+        opSnapshot = null;
+        sendUpdate(true);
+    }
+
+    private void cancelOp() {
+        if (opSnapshot != null) working.load(opSnapshot.save(new CompoundTag()));
+        opSnapshot = null;
+        applyPreview();
+        sendUpdate(true);
+    }
+
+    /** Jednorazowa zmiana (przełącznik, kotwica, wybór materiału) = jedna pozycja historii. */
+    private void change(Runnable mutation) {
+        releaseFields();
+        beginOp();
+        mutation.run();
+        commitOp();
+    }
+
+    private static boolean same(MediaConfig a, MediaConfig b) {
+        return a.save(new CompoundTag()).equals(b.save(new CompoundTag()));
+    }
+
+    private static void push(Deque<MediaConfig> stack, MediaConfig c) {
+        stack.push(c);
+        while (stack.size() > HISTORY_LIMIT) stack.removeLast();
+    }
+
+    private void undo() {
+        releaseFields();
+        if (undo.isEmpty()) return;
+        push(redo, working.copy());
+        working.load(undo.pop().save(new CompoundTag()));
+        applyPreview();
+        sendUpdate(true);
+    }
+
+    private void redo() {
+        releaseFields();
+        if (redo.isEmpty()) return;
+        push(undo, working.copy());
+        working.load(redo.pop().save(new CompoundTag()));
+        applyPreview();
+        sendUpdate(true);
+    }
+
+    private void releaseFields() {
+        for (DragNumberField f : new ArrayList<>(fields)) f.releaseIfDragging();
+    }
+
+    private boolean anyDragging() {
+        for (DragNumberField f : fields) {
+            if (f.isDragging()) return true;
+        }
+        return false;
+    }
+
+    /** Lokalny podgląd w świecie – płynnie, niezależnie od autozapisu na serwerze. */
+    private void applyPreview() {
+        if (minecraft != null && minecraft.level != null
+                && minecraft.level.getBlockEntity(pos) instanceof MediaMountBlockEntity be) {
+            be.setClientPreview(working.copy());
+        }
+    }
+
+    /** Autozapis: najwyżej co 50 ms (20/s); {@code force} – wartość końcowa operacji. */
+    private void sendUpdate(boolean force) {
+        long now = Util.getMillis();
+        if (!force && now - lastSendMs < SEND_INTERVAL_MS) {
+            dirty = true;
+            return;
+        }
+        dirty = false;
+        CompoundTag tag = working.save(new CompoundTag());
+        if (tag.equals(lastSentTag)) return;
+        if (Minecraft.getInstance().getConnection() == null) return;
+        ModNetwork.CHANNEL.sendToServer(new UpdateMountPacket(pos, working.copy()));
+        lastSentTag = tag;
+        lastSendMs = now;
+    }
+
+    // ================================================================== zmiany wartości
+
+    private void setScale(boolean isX, double value) {
+        float min = (float) MediaDisplayConfig.minScale();
+        float max = (float) MediaDisplayConfig.maxScale();
+        float v = (float) value;
+        if (!working.lockAspect || opAspect <= 0f) {
+            if (isX) working.scaleX = Mth.clamp(v, min, max);
+            else working.scaleY = Mth.clamp(v, min, max);
+            return;
+        }
+        // Zablokowane proporcje: obie osie zmieniają się razem (jedna operacja historii).
+        float r = opAspect;
+        float sx = isX ? v : v / r;
+        float sy = sx * r;
+        if (sx > max) { sx = max; sy = sx * r; }
+        if (sy > max) { sy = max; sx = sy / r; }
+        if (sx < min) { sx = min; sy = sx * r; }
+        if (sy < min) { sy = min; sx = sy / r; }
+        working.scaleX = Mth.clamp(sx, min, max);
+        working.scaleY = Mth.clamp(sy, min, max);
+    }
+
+    private double defaultScale(boolean isX) {
+        MediaEntry e = ClientCatalog.get(working.mediaId);
+        if (e == null) return 1.0;
+        MediaConfig d = new MediaConfig();
+        d.applyDefaultSize(e.width(), e.height());
+        return isX ? d.scaleX : d.scaleY;
+    }
+
+    private int defaultAnchor() {
+        return working.attach == MediaConfig.ATTACH_CEILING ? MediaConfig.ANCHOR_TOP_CENTER : MediaConfig.ANCHOR_DEFAULT;
+    }
+
+    private void pickAnchor(int anchor) {
+        if (anchor == working.anchor) return;
+        change(() -> EditorMath.changeAnchor(working, anchor));
+    }
+
+    private void selectMedia(MediaEntry e) {
+        if (e.id().equals(working.mediaId)) return;
+        boolean hadMedia = working.hasMedia();
+        change(() -> {
+            working.mediaId = e.id();
+            working.sourceType = "image";
+            if (!hadMedia) {
+                working.applyDefaultSize(e.width(), e.height());
+            } else if (working.lockAspect) { // nowy materiał – te same proporcje co obraz, szerokość bez zmian
+                float min = (float) MediaDisplayConfig.minScale();
+                float max = (float) MediaDisplayConfig.maxScale();
+                float r = (float) Math.max(1, e.height()) / Math.max(1, e.width());
+                float sx = working.scaleX;
+                float sy = sx * r;
+                if (sy > max) { sy = max; sx = sy / r; }
+                if (sy < min) { sy = min; sx = sy / r; }
+                working.scaleX = Mth.clamp(sx, min, max);
+                working.scaleY = Mth.clamp(sy, min, max);
+            }
+        });
+    }
+
+    // ================================================================== import
+
+    private boolean isOp() {
+        return minecraft != null && minecraft.player != null && minecraft.player.hasPermissions(2);
+    }
+
+    private boolean requireOp() {
+        if (isOp()) return true;
+        setStatus(Component.translatable("error.mediadisplay.no_permission"), C_ERROR);
+        return false;
+    }
+
+    private void importUrl() {
+        String url = urlText.trim();
+        if (url.isEmpty() || !requireOp()) return;
+        ModNetwork.CHANNEL.sendToServer(new ImportUrlPacket(url));
+        expectUrlImport();
+        setStatus(Component.translatable("message.mediadisplay.importing"), C_OK);
+        urlText = "";
+        if (urlBox != null) urlBox.setValue("");
+    }
+
+    private void pickFile() {
+        if (!requireOp()) return;
+        String result;
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            PointerBuffer filters = stack.mallocPointer(5);
+            filters.put(stack.UTF8("*.png"));
+            filters.put(stack.UTF8("*.jpg"));
+            filters.put(stack.UTF8("*.jpeg"));
+            filters.put(stack.UTF8("*.gif"));
+            filters.put(stack.UTF8("*.PNG"));
+            filters.flip();
+            result = TinyFileDialogs.tinyfd_openFileDialog(
+                    Component.translatable("gui.mediadisplay.file_dialog").getString(),
+                    lastDirectory, filters, Component.translatable("gui.mediadisplay.file_filter").getString(), false);
+        } catch (Throwable t) {
+            MediaDisplay.LOGGER.warn("Okno wyboru pliku niedostepne", t);
+            setStatus(Component.translatable("error.mediadisplay.file_dialog"), C_ERROR);
+            return;
+        }
+        if (result == null || result.isBlank()) return;
+        Path path = Path.of(result);
+        Path parent = path.getParent();
+        if (parent != null) lastDirectory = parent + java.io.File.separator;
+        expectUpload(ClientUpload.uploadFile(path));
+    }
+
+    private void paste() {
+        if (!requireOp()) return;
+        ClipboardImport.Result r = ClipboardImport.read();
+        if (r instanceof ClipboardImport.Url u) {
+            urlText = u.url();
+            importUrl();
+        } else if (r instanceof ClipboardImport.FileRef f) {
+            expectUpload(ClientUpload.uploadFile(f.path()));
+        } else if (r instanceof ClipboardImport.Bitmap b) {
+            expectUpload(ClientUpload.upload(b.png(), "schowek.png"));
+        } else {
+            setStatus(Component.translatable("message.mediadisplay.clipboard_empty"), C_ERROR);
+        }
+    }
+
+    /** Po przesłaniu pliku materiał (znany po skrócie) zostanie od razu wybrany dla tego obrazu. */
+    private void expectUpload(@Nullable String sha) {
+        if (sha == null) return; // przesyłanie nie ruszyło (komunikat już jest w linii stanu)
+        pendingSha = sha;
+        pendingKnown = new HashSet<>();
+        pendingUntil = Util.getMillis() + 120_000;
+    }
+
+    /** Po imporcie z linku zostanie wybrany pierwszy nowy materiał dodany przez tego gracza. */
+    private void expectUrlImport() {
+        pendingSha = null;
+        pendingKnown = new HashSet<>();
+        for (MediaEntry e : ClientCatalog.all()) pendingKnown.add(e.id());
+        pendingUntil = Util.getMillis() + 120_000;
+    }
+
+    private void checkPendingImport() {
+        if (pendingKnown == null || minecraft == null || minecraft.player == null) return;
+        if (Util.getMillis() > pendingUntil) {
+            pendingKnown = null;
+            pendingSha = null;
+            return;
+        }
+        MediaEntry pick = pendingSha != null ? ClientCatalog.get(pendingSha) : null;
+        if (pick == null && pendingSha == null) {
+            for (MediaEntry e : ClientCatalog.all()) {
+                if (pendingKnown.contains(e.id()) || !e.authorId().equals(minecraft.player.getUUID())) continue;
+                if (pick == null || e.importedAt() > pick.importedAt()) pick = e;
+            }
+        }
+        if (pick != null) {
+            pendingKnown = null;
+            pendingSha = null;
+            selectMedia(pick);
+        }
+    }
+
+    // ================================================================== cykl życia
+
+    @Override
+    public void tick() {
+        ticksOpen++;
+        Minecraft mc = minecraft;
+        if (mc == null || mc.player == null || mc.level == null) {
+            onClose();
+            return;
+        }
+        if (!(mc.level.getBlockEntity(pos) instanceof MediaMountBlockEntity)) { // usunięcie wygrywa z edycją
+            closeWith(Component.translatable("message.mediadisplay.editor_removed"));
+            return;
+        }
+        if (mc.player.distanceToSqr(Vec3.atCenterOf(pos)) > (MediaDisplay.EDIT_RANGE + 1) * (MediaDisplay.EDIT_RANGE + 1)) {
+            closeWith(Component.translatable("message.mediadisplay.editor_too_far"));
+            return;
+        }
+        String holder = MountTracker.lockHolder(pos);
+        String me = mc.player.getGameProfile().getName();
+        if (holder != null && !holder.equals(me)) {
+            closeWith(Component.translatable("message.mediadisplay.locked", holder));
+            return;
+        }
+        if (holder == null && ticksOpen > LOCK_GRACE_TICKS) {
+            closeWith(Component.translatable("message.mediadisplay.editor_lock_lost"));
+            return;
+        }
+        if (dirty) sendUpdate(false);
+        long now = Util.getMillis();
+        if (now - lastHeartbeatMs >= HEARTBEAT_MS) {
+            lastHeartbeatMs = now;
+            ModNetwork.CHANNEL.sendToServer(new CloseEditorPacket(pos, true));
+        }
+        checkPendingImport();
+        if (urlBox != null) urlBox.tick();
+    }
+
+    private void closeWith(Component message) {
+        if (minecraft != null && minecraft.player != null) minecraft.player.displayClientMessage(message, true);
+        onClose();
+    }
+
+    @Override
+    public void removed() {
+        if (closed) return;
+        closed = true;
+        releaseFields();
+        sendUpdate(true);
+        if (Minecraft.getInstance().getConnection() != null) {
+            ModNetwork.CHANNEL.sendToServer(new CloseEditorPacket(pos, false));
+        }
+        if (pos.equals(MountTracker.editing())) MountTracker.setEditing(null);
+        undo.clear();
+        redo.clear();
+        if (current == this) current = null;
+    }
+
+    // ================================================================== wejście
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        for (DragNumberField f : fields) {
+            if (f.isDragging() || f.isTextEntryActive()) {
+                f.keyPressed(keyCode, scanCode, modifiers);
+                return true; // ESC w trakcie ruchu lub wpisu nie zamyka edytora
+            }
+        }
+        boolean urlFocused = urlBox != null && urlBox.isFocused();
+        if (urlFocused && (keyCode == InputConstants.KEY_RETURN || keyCode == InputConstants.KEY_NUMPADENTER)) {
+            importUrl();
+            return true;
+        }
+        if (!urlFocused && hasControlDown() && !hasAltDown()) {
+            if (keyCode == InputConstants.KEY_Z) {
+                if (hasShiftDown()) redo();
+                else undo();
+                return true;
+            }
+            if (keyCode == InputConstants.KEY_Y) {
+                redo();
+                return true;
+            }
+            if (keyCode == InputConstants.KEY_V) {
+                paste();
+                return true;
+            }
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public boolean charTyped(char c, int modifiers) {
+        for (DragNumberField f : fields) {
+            if (f.isTextEntryActive()) return f.charTyped(c, modifiers);
+        }
+        return super.charTyped(c, modifiers);
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        for (DragNumberField f : fields) { // klik obok ręcznego wpisu zatwierdza go
+            if (f.isTextEntryActive() && !f.isMouseOver(mouseX, mouseY)) f.releaseIfDragging();
+        }
+        for (int i = 0; i < tabRects.size(); i++) {
+            int[] r = tabRects.get(i);
+            if (mouseX >= r[0] && mouseX < r[0] + r[2] && mouseY >= r[1] && mouseY < r[1] + r[3]) {
+                switchTab(Tab.values()[i]);
+                return true;
+            }
+        }
+        if (preview.mouseClicked(mouseX, mouseY, button)) {
+            setFocused(null);
+            return true;
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (preview.mouseReleased()) return true;
+        boolean handled = false;
+        for (DragNumberField f : new ArrayList<>(fields)) {
+            if (f.isDragging()) handled |= f.mouseReleased(mouseX, mouseY, button);
+        }
+        boolean handledBySuper = super.mouseReleased(mouseX, mouseY, button);
+        return handled || handledBySuper;
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (preview.mouseDragged(dragX, dragY)) return true;
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+        if (preview.mouseScrolled(mouseX, mouseY, delta)) return true;
+        return super.mouseScrolled(mouseX, mouseY, delta);
+    }
+
+    // ================================================================== rysowanie
+
+    /** Oś edytowanego (albo wskazanego) pola – wyróżniana w podglądzie i w świecie, tylko dla edytującego. */
+    @Nullable
+    public EditorMath.AxisKind activeAxis() {
+        for (DragNumberField f : fields) {
+            if (f.isDragging()) return fieldAxes.get(f);
+        }
+        for (DragNumberField f : fields) {
+            if (f.isHovered()) return fieldAxes.get(f);
+        }
+        return null;
+    }
+
+    @Override
+    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        g.fill(0, 0, width, height, 0x55000000);
+        g.fill(winX - 1, winY - 1, winX + winW + 1, winY + winH + 1, C_BORDER);
+        g.fill(winX, winY, winX + winW, winY + winH, C_WINDOW);
+
+        g.drawString(font, title, winX + 6, winY + 5, C_TEXT, false);
+        Component esc = Component.translatable("gui.mediadisplay.esc");
+        g.drawString(font, esc, winX + winW - font.width(esc) - 6, winY + 5, C_MUTED, false);
+
+        for (int i = 0; i < tabRects.size(); i++) {
+            int[] r = tabRects.get(i);
+            Tab t = Tab.values()[i];
+            boolean active = t == tab;
+            boolean hover = mouseX >= r[0] && mouseX < r[0] + r[2] && mouseY >= r[1] && mouseY < r[1] + r[3];
+            if (active || hover) g.fill(r[0], r[1], r[0] + r[2] - 2, r[1] + r[3], active ? 0xFF232A33 : 0xFF1D2229);
+            if (active) g.fill(r[0], r[1] + r[3] - 1, r[0] + r[2] - 2, r[1] + r[3], C_ACCENT);
+            g.drawString(font, t.title, r[0] + (r[2] - 2 - font.width(t.title)) / 2, r[1] + 3, active ? C_TEXT : C_MUTED, false);
+        }
+        g.fill(winX + 6, tabRects.get(0)[1] + 13, winX + winW - 6, tabRects.get(0)[1] + 14, C_BORDER);
+
+        preview.render(g, font, working, activeAxis(), anyDragging());
+
+        for (UiText t : texts) {
+            Component text = t.text().get();
+            if (t.w() <= 0) {
+                g.drawString(font, text, t.x(), t.y(), t.color(), false);
+            } else {
+                int yy = t.y();
+                for (FormattedCharSequence line : font.split(text, t.w())) {
+                    g.drawString(font, line, t.x(), yy, t.color(), false);
+                    yy += 10;
+                }
+            }
+        }
+
+        super.render(g, mouseX, mouseY, partialTick);
+
+        // Stopka: stan (import, przesyłanie, błędy) albo podpowiedź sterowania.
+        int footerY = winY + winH - 11;
+        Component footer;
+        int footerColor;
+        if (status != null && Util.getMillis() < statusUntil) {
+            footer = status;
+            footerColor = statusColor;
+        } else if (ClientUpload.busy()) {
+            footer = Component.translatable("gui.mediadisplay.uploading", Math.round(ClientUpload.progress() * 100));
+            footerColor = C_OK;
+        } else {
+            footer = Component.translatable("gui.mediadisplay.hint");
+            footerColor = C_MUTED;
+            if (font.width(footer) > winW - 12) footer = Component.translatable("gui.mediadisplay.hint_short");
+        }
+        String line = font.plainSubstrByWidth(footer.getString(), winW - 12);
+        g.drawString(font, line, winX + 6, footerY, footerColor, false);
+
+        if (grid != null) {
+            List<Component> tip = grid.tooltipAt(mouseX, mouseY);
+            if (tip != null) g.renderComponentTooltip(font, tip, mouseX, mouseY);
+        }
+    }
+
+    public static String formatSize(long bytes) {
+        if (bytes >= 1024 * 1024) return String.format(Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0));
+        return String.format(Locale.ROOT, "%d KB", Math.max(1, bytes / 1024));
+    }
+}

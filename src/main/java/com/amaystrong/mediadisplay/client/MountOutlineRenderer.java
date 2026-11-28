@@ -9,7 +9,10 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.resources.ResourceLocation;
+import org.joml.Matrix4f;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -17,11 +20,13 @@ import java.util.List;
 
 /**
  * Obrysy bloków mocujących – widoczne tylko dla gracza trzymającego Media Item.
- * Standardowy: błękitny, wskazany: biały. (Edytowany pomarańczowo-złoty – etap 6.)
+ * Standardowy: błękitny, wskazany: biały, edytowany (zablokowany): pomarańczowo-złoty z kłódką.
  */
 public final class MountOutlineRenderer {
     private static final float[] STANDARD = {0.35f, 0.80f, 1.00f};
     private static final float[] TARGETED = {1.00f, 1.00f, 1.00f};
+    private static final float[] LOCKED = {1.00f, 0.72f, 0.20f};
+    private static final ResourceLocation PADLOCK = MediaDisplay.id("textures/misc/padlock.png");
     private static final float FILL_ALPHA = 0.15f;
 
     private MountOutlineRenderer() {}
@@ -44,7 +49,7 @@ public final class MountOutlineRenderer {
         VertexConsumer fill = buffers.getBuffer(RenderType.debugFilledBox());
         for (MediaMountBlockEntity be : mounts) {
             if (be.getLevel() != mc.level || Vec3.atCenterOf(be.getBlockPos()).distanceToSqr(cam) > maxSq) continue;
-            float[] c = be == target ? TARGETED : STANDARD;
+            float[] c = colorFor(be, target);
             AABB box = new AABB(be.getBlockPos()).deflate(0.004);
             LevelRenderer.addChainedFilledBoxVertices(pose, fill, box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ,
                     c[0], c[1], c[2], FILL_ALPHA);
@@ -54,12 +59,46 @@ public final class MountOutlineRenderer {
         VertexConsumer lines = buffers.getBuffer(RenderType.lines());
         for (MediaMountBlockEntity be : mounts) {
             if (be.getLevel() != mc.level || Vec3.atCenterOf(be.getBlockPos()).distanceToSqr(cam) > maxSq) continue;
-            float[] c = be == target ? TARGETED : STANDARD;
+            float[] c = colorFor(be, target);
             AABB box = new AABB(be.getBlockPos()).deflate(0.002);
             LevelRenderer.renderLineBox(pose, lines, box, c[0], c[1], c[2], 1.0f);
         }
         buffers.endBatch(RenderType.lines());
 
+        // Kłódka nad obrazami, które edytuje ktoś inny.
+        String me = mc.player.getGameProfile().getName();
+        VertexConsumer icon = buffers.getBuffer(RenderType.text(PADLOCK));
+        for (MediaMountBlockEntity be : mounts) {
+            String holder = MountTracker.lockHolder(be.getBlockPos());
+            if (holder == null || holder.equals(me) || be.getLevel() != mc.level
+                    || Vec3.atCenterOf(be.getBlockPos()).distanceToSqr(cam) > maxSq) continue;
+            pose.pushPose();
+            pose.translate(be.getBlockPos().getX() + 0.5, be.getBlockPos().getY() + 0.5, be.getBlockPos().getZ() + 0.5);
+            pose.mulPose(camera.rotation());
+            Matrix4f m = pose.last().pose();
+            float h = 0.22f;
+            // Obie kolejności wierzchołków – kłódka jest symetryczna, więc widać ją z każdej strony.
+            iconVertex(icon, m, -h, -h, 0f, 1f);
+            iconVertex(icon, m, h, -h, 1f, 1f);
+            iconVertex(icon, m, h, h, 1f, 0f);
+            iconVertex(icon, m, -h, h, 0f, 0f);
+            iconVertex(icon, m, -h, h, 0f, 0f);
+            iconVertex(icon, m, h, h, 1f, 0f);
+            iconVertex(icon, m, h, -h, 1f, 1f);
+            iconVertex(icon, m, -h, -h, 0f, 1f);
+            pose.popPose();
+        }
+        buffers.endBatch(RenderType.text(PADLOCK));
+
         pose.popPose();
+    }
+
+    private static float[] colorFor(MediaMountBlockEntity be, MediaMountBlockEntity target) {
+        if (MountTracker.lockHolder(be.getBlockPos()) != null) return LOCKED;
+        return be == target ? TARGETED : STANDARD;
+    }
+
+    private static void iconVertex(VertexConsumer vc, Matrix4f m, float x, float y, float u, float v) {
+        vc.vertex(m, x, y, 0f).color(255, 255, 255, 255).uv(u, v).uv2(LightTexture.FULL_BRIGHT).endVertex();
     }
 }

@@ -12,7 +12,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 import org.jetbrains.annotations.Nullable;
 
 public final class ModNetwork {
-    private static final String PROTOCOL = "3";
+    private static final String PROTOCOL = "4";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             MediaDisplay.id("main"), () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
 
@@ -50,6 +50,18 @@ public final class ModNetwork {
         CHANNEL.messageBuilder(ImportUrlPacket.class, id++, NetworkDirection.PLAY_TO_SERVER)
                 .encoder(ImportUrlPacket::encode).decoder(ImportUrlPacket::decode)
                 .consumerMainThread(ImportUrlPacket::handle).add();
+        CHANNEL.messageBuilder(LockStatePacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(LockStatePacket::encode).decoder(LockStatePacket::decode)
+                .consumerMainThread(LockStatePacket::handle).add();
+        CHANNEL.messageBuilder(OpenEditorPacket.class, id++, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(OpenEditorPacket::encode).decoder(OpenEditorPacket::decode)
+                .consumerMainThread(OpenEditorPacket::handle).add();
+        CHANNEL.messageBuilder(EditorGrantedPacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(EditorGrantedPacket::encode).decoder(EditorGrantedPacket::decode)
+                .consumerMainThread(EditorGrantedPacket::handle).add();
+        CHANNEL.messageBuilder(CloseEditorPacket.class, id++, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(CloseEditorPacket::encode).decoder(CloseEditorPacket::decode)
+                .consumerMainThread(CloseEditorPacket::handle).add();
     }
 
     // --- Wspólne walidacje po stronie serwera ---

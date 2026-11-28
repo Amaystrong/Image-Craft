@@ -64,6 +64,18 @@ public final class MediaConfig {
         return 1f - (anchor / 3) * 0.5f;
     }
 
+    /** Domyślny rozmiar dla materiału: proporcje obrazu, dłuższy bok 2 bloki. */
+    public void applyDefaultSize(int width, int height) {
+        float aspect = (float) Math.max(1, width) / Math.max(1, height);
+        if (aspect >= 1f) {
+            scaleX = 2f;
+            scaleY = 2f / aspect;
+        } else {
+            scaleY = 2f;
+            scaleX = 2f * aspect;
+        }
+    }
+
     public MediaConfig copy() {
         MediaConfig c = new MediaConfig();
         c.load(save(new CompoundTag()));

@@ -27,7 +27,7 @@ public class MediaMountRenderer implements BlockEntityRenderer<MediaMountBlockEn
     public static final ResourceLocation NO_MEDIA = MediaDisplay.id("textures/misc/no_media.png");
     public static final ResourceLocation LOADING = MediaDisplay.id("textures/misc/loading.png");
     /** Odległość płaszczyzny obrazu od środka bloku mocującego przy ścianie (0,5 = sama ściana). */
-    private static final float WALL_INSET = 0.495f;
+    public static final float WALL_INSET = 0.495f;
 
     public MediaMountRenderer(BlockEntityRendererProvider.Context ctx) {}
 
