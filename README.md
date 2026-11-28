@@ -26,7 +26,7 @@ Gotowy plik: `build/libs/mediadisplay-<wersja>.jar`. Każdy push buduje jar w Gi
 | 6. Multiplayer | Blokady, autozapis, synchronizacja, kontrola serwerowa | gotowe |
 | 7. Biblioteka | Kopiowanie, tooltip, import OP, zaznaczanie, usuwanie | gotowe |
 | 8. GIF i testy | Synchronizacja czasu, optymalizacja, testy łącza | gotowe (testy w grze) |
-| 9. Dodatki | Import wielu plików (0.8.1); miniatura i podgląd w ekwipunku, ustawienia w grze, efekty ruchu (0.9.0); podgląd w prawdziwym świecie, ALT, woda (0.9.1). Filmy odłożone | w toku |
+| 9. Dodatki | Import wielu plików (0.8.1); miniatura i podgląd w ekwipunku, ustawienia w grze, efekty ruchu (0.9.0); podgląd w prawdziwym świecie, ALT, woda (0.9.1); własna skala okien, kamera podążająca za obrazem (0.9.2). Filmy odłożone | w toku |
 
 ## Stawianie
 
@@ -44,8 +44,10 @@ do środka nie wpływa, tak jak w grze bez modów.
 
 PPM z Media Item na obrazie otwiera edytor (serwer przyznaje blokadę jednemu graczowi na obraz; inni widzą
 pomarańczowy obrys z kłódką). Podgląd po lewej, zakładki po prawej. Widok *Świat* (domyślny) to okienko na
-prawdziwy świat: kamera gry odczepia się od postaci i krąży wokół obrazu (LPM – obrót, kółko – przybliżenie,
-MMB – powrót do widoku z oczu postaci); w świecie widać też obrys obrazu, punkt zakotwiczenia i edytowaną oś.
+prawdziwy świat: kamera gry odczepia się od postaci, startuje na wprost obrazu i krąży wokół niego (LPM – obrót,
+kółko – przybliżenie, MMB – znów na wprost). Kamera płynnie podąża za obrazem przy przesuwaniu, skalowaniu
+i obrotach, a własna postać nie zasłania widoku. W świecie widać też obrys obrazu, punkt zakotwiczenia i edytowaną
+oś; tył jednostronnego obrazu jest w trakcie edycji półprzezroczysty.
 Widok *Schemat* to dawny podgląd 3D na ciemnym tle (siatka, osie, blok podłoża). Krycie jest w zakładce
 *Transformacja*. Zmiana punktu zakotwiczenia przesuwa obraz: wybrany punkt obrazu trafia w miejsce bloku. Pola liczbowe: przeciąganie LPM w lewo/prawo (ALT 0,1×, SHIFT 10×), strzałki ‹ ›, dwuklik –
 wpis, MMB – reset, ESC w trakcie przeciągania – anulowanie. CTRL+Z / CTRL+SHIFT+Z – 10 operacji, historia znika po
@@ -70,12 +72,16 @@ CTRL+Z. Widok *Schemat* w edytorze pokazuje obraz bez efektów (łatwiej ustawi�
 ## Ekwipunek i ustawienia
 
 Ikona Media Item w ekwipunku i na pasku pokazuje miniaturę przypisanego obrazu; po najechaniu kursorem dymek ma
-powiększony podgląd (GIF animowany) oraz listę włączonych efektów.
+powiększony podgląd (GIF animowany) i nazwę pliku.
 
 Ustawienia klienta: przycisk *Ustawienia* w bibliotece (otwartej SHIFT+PPM) albo *Konfiguracja* przy MediaDisplay na
 liście modów. Zajęte miejsce i liczba plików w cache, limit cache (512 MB, 1, 2, 5, 10 GB, bez limitu; domyślnie
-2 GB), automatyczne pobieranie całej biblioteki, wskaźnik pobierania, pamięć na jeden GIF i *Wyczyść cache* (drugie
-kliknięcie potwierdza; z serwera nic nie znika, potrzebne pliki pobiorą się ponownie).
+2 GB), automatyczne pobieranie całej biblioteki, wskaźnik pobierania, pamięć na jeden GIF, skala okien moda i
+*Wyczyść cache* (drugie kliknięcie potwierdza; z serwera nic nie znika, potrzebne pliki pobiorą się ponownie).
+
+Okna moda (edytor, biblioteka, ustawienia) mają własną skalę, niezależną od skali GUI gry: *Auto* dobiera ją do
+rozdzielczości (edytor zajmuje mniej więcej połowę ekranu), można też ustawić stałą 1–6×
+(`uiScale` w `config/mediadisplay-client.toml`).
 
 ## Biblioteka
 

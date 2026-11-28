@@ -31,6 +31,7 @@ import net.minecraftforge.client.event.RenderGuiOverlayEvent;
 import net.minecraftforge.client.event.RenderHandEvent;
 import net.minecraftforge.client.event.RenderHighlightEvent;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
+import net.minecraftforge.client.event.RenderPlayerEvent;
 import net.minecraftforge.client.event.ViewportEvent;
 import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
 import net.minecraftforge.event.TickEvent;
@@ -124,6 +125,12 @@ public final class ClientForgeEvents {
     @SubscribeEvent
     public static void onRenderHand(RenderHandEvent event) {
         if (EditorCamera.active()) event.setCanceled(true);
+    }
+
+    /** Własna postać nie zasłania obrazu w widoku „Świat”. */
+    @SubscribeEvent
+    public static void onRenderPlayer(RenderPlayerEvent.Pre event) {
+        if (EditorCamera.active() && event.getEntity() == Minecraft.getInstance().player) event.setCanceled(true);
     }
 
     @SubscribeEvent

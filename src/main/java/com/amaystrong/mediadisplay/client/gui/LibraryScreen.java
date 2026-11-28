@@ -173,6 +173,7 @@ public class LibraryScreen extends Screen {
 
     @Override
     protected void init() {
+        UiScale.apply(this);
         actions.clear();
         searchBox = null;
         urlBox = null;
@@ -694,6 +695,7 @@ public class LibraryScreen extends Screen {
 
     @Override
     public void removed() {
+        UiScale.restore();
         if (parent != null && !returning) parent.shutdown(); // zamknięcie z zewnątrz – edytor też się kończy
     }
 
