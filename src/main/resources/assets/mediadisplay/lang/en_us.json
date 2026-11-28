@@ -1,0 +1,17 @@
+{
+  "item.mediadisplay.media_item": "Media Item",
+  "block.mediadisplay.media_mount": "Media Mount",
+  "itemGroup.mediadisplay": "MediaDisplay",
+  "tooltip.mediadisplay.empty": "No media",
+  "tooltip.mediadisplay.media": "Media: %s…",
+  "tooltip.mediadisplay.size": "World size: %s × %s blocks",
+  "tooltip.mediadisplay.range": "Render range: %s blocks",
+  "tooltip.mediadisplay.sides.one": "Visibility: one side",
+  "tooltip.mediadisplay.sides.two": "Visibility: both sides",
+  "tooltip.mediadisplay.opacity": "Opacity: %s%%",
+  "tooltip.mediadisplay.fullbright": "Fullbright: on",
+  "message.mediadisplay.inventory_full": "Inventory full – copy not created",
+  "message.mediadisplay.copied": "Media copied to inventory",
+  "message.mediadisplay.editor_soon": "The editor arrives in a later stage",
+  "message.mediadisplay.library_soon": "The library arrives in a later stage"
+}

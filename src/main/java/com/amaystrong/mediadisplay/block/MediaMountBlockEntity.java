@@ -1,0 +1,84 @@
+package com.amaystrong.mediadisplay.block;
+
+import com.amaystrong.mediadisplay.data.MediaConfig;
+import com.amaystrong.mediadisplay.registry.ModBlockEntities;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import org.jetbrains.annotations.Nullable;
+
+public class MediaMountBlockEntity extends BlockEntity {
+    private MediaConfig config = new MediaConfig();
+
+    public MediaMountBlockEntity(BlockPos pos, BlockState state) {
+        super(ModBlockEntities.MEDIA_MOUNT.get(), pos, state);
+    }
+
+    public MediaConfig getConfig() {
+        return config;
+    }
+
+    /** Ustawia konfigurację, zapisuje chunk i wysyła zmianę do klientów. */
+    public void setConfig(MediaConfig newConfig) {
+        this.config = newConfig;
+        setChanged();
+        if (level != null && !level.isClientSide) {
+            BlockState state = getBlockState();
+            level.sendBlockUpdated(worldPosition, state, state, 3);
+        }
+    }
+
+    @Override
+    protected void saveAdditional(CompoundTag tag) {
+        super.saveAdditional(tag);
+        tag.put("Media", config.save(new CompoundTag()));
+    }
+
+    @Override
+    public void load(CompoundTag tag) {
+        super.load(tag);
+        config = MediaConfig.fromTag(tag.getCompound("Media"));
+    }
+
+    @Override
+    public CompoundTag getUpdateTag() {
+        return saveWithoutMetadata();
+    }
+
+    @Nullable
+    @Override
+    public Packet<ClientGamePacketListener> getUpdatePacket() {
+        return ClientboundBlockEntityDataPacket.create(this);
+    }
+
+    @Override
+    public void onLoad() {
+        super.onLoad();
+        if (level != null && level.isClientSide) {
+            MountTracker.add(this);
+        }
+    }
+
+    @Override
+    public void setRemoved() {
+        super.setRemoved();
+        if (level != null && level.isClientSide) MountTracker.remove(this);
+    }
+
+    @Override
+    public void onChunkUnloaded() {
+        super.onChunkUnloaded();
+        if (level != null && level.isClientSide) MountTracker.remove(this);
+    }
+
+    @Override
+    public AABB getRenderBoundingBox() {
+        // Obraz może być dużo większy niż blok i przesunięty; culling robi renderer.
+        return INFINITE_EXTENT_AABB;
+    }
+}

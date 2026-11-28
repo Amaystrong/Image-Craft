@@ -1,0 +1,104 @@
+package com.amaystrong.mediadisplay.item;
+
+import com.amaystrong.mediadisplay.data.MediaConfig;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraftforge.client.extensions.common.IClientItemExtensions;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.function.Consumer;
+
+/**
+ * Jeden przedmiot do stawiania, edycji, niszczenia i kopiowania multimediów.
+ * Interakcje obsługuje klient (InputEvents) przez pakiety; tutaj tylko wyłączamy zachowania vanilla.
+ */
+public class MediaItem extends Item {
+    private static final String TAG = "Media";
+
+    public MediaItem() {
+        super(new Item.Properties().stacksTo(1));
+    }
+
+    public static MediaConfig getConfig(ItemStack stack) {
+        CompoundTag tag = stack.getTag();
+        if (tag == null || !tag.contains(TAG)) return new MediaConfig();
+        return MediaConfig.fromTag(tag.getCompound(TAG));
+    }
+
+    public static ItemStack withConfig(ItemStack stack, MediaConfig config) {
+        stack.getOrCreateTag().put(TAG, config.save(new CompoundTag()));
+        return stack;
+    }
+
+    public static boolean hasConfig(ItemStack stack) {
+        CompoundTag tag = stack.getTag();
+        return tag != null && tag.contains(TAG);
+    }
+
+    @Override
+    public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
+        MediaConfig c = getConfig(stack);
+        if (!c.hasMedia()) {
+            tooltip.add(Component.translatable("tooltip.mediadisplay.empty").withStyle(ChatFormatting.GRAY));
+        } else {
+            tooltip.add(Component.translatable("tooltip.mediadisplay.media", c.mediaId.substring(0, Math.min(12, c.mediaId.length())))
+                    .withStyle(ChatFormatting.GRAY));
+        }
+        if (hasConfig(stack)) {
+            tooltip.add(Component.translatable("tooltip.mediadisplay.size", fmt(c.scaleX), fmt(c.scaleY)).withStyle(ChatFormatting.GRAY));
+            tooltip.add(Component.translatable("tooltip.mediadisplay.range", c.renderRange).withStyle(ChatFormatting.GRAY));
+            tooltip.add(Component.translatable(c.doubleSided ? "tooltip.mediadisplay.sides.two" : "tooltip.mediadisplay.sides.one")
+                    .withStyle(ChatFormatting.GRAY));
+            tooltip.add(Component.translatable("tooltip.mediadisplay.opacity", Math.round(c.opacity * 100)).withStyle(ChatFormatting.GRAY));
+        }
+        tooltip.add(Component.translatable("tooltip.mediadisplay.fullbright").withStyle(ChatFormatting.DARK_GRAY));
+    }
+
+    private static String fmt(float v) {
+        return String.format(Locale.ROOT, "%.2f", v);
+    }
+
+    // --- Brak efektów i brak niszczenia zwykłych bloków ---
+
+    @Override
+    public boolean canAttackBlock(BlockState state, Level level, BlockPos pos, Player player) {
+        return false;
+    }
+
+    @Override
+    public boolean onEntitySwing(ItemStack stack, LivingEntity entity) {
+        return true; // brak animacji machnięcia ręką
+    }
+
+    @Override
+    public boolean onBlockStartBreak(ItemStack stack, BlockPos pos, Player player) {
+        return true; // nie niszczy zwykłych bloków
+    }
+
+    @Override
+    public boolean shouldCauseReequipAnimation(ItemStack oldStack, ItemStack newStack, boolean slotChanged) {
+        return slotChanged && !(newStack.getItem() instanceof MediaItem);
+    }
+
+    @Override
+    public void initializeClient(Consumer<IClientItemExtensions> consumer) {
+        consumer.accept(new IClientItemExtensions() {
+            @Override
+            public BlockEntityWithoutLevelRenderer getCustomRenderer() {
+                return com.amaystrong.mediadisplay.client.MediaItemRenderer.get();
+            }
+        });
+    }
+}
