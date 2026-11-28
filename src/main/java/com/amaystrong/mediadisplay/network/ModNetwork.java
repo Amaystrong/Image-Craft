@@ -12,7 +12,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 import org.jetbrains.annotations.Nullable;
 
 public final class ModNetwork {
-    private static final String PROTOCOL = "2";
+    private static final String PROTOCOL = "3";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             MediaDisplay.id("main"), () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
 

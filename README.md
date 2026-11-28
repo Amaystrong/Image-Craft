@@ -19,8 +19,8 @@ Gotowy plik: `build/libs/mediadisplay-<wersja>.jar`. Każdy push buduje jar w Gi
 | Etap | Zakres | Stan |
 |---|---|---|
 | 1. Fundament | Media Item, mocowanie, model danych, pakiety, zapis | gotowe |
-| 2. Multimedia | Import, biblioteka plików, cache, transfery, tekstury | w trakcie |
-| 3. Interakcje | Podgląd stawiania, obrysy, odporność, brak efektów | – |
+| 2. Multimedia | Import, biblioteka plików, cache, transfery, tekstury | gotowe |
+| 3. Interakcje | Podgląd stawiania, obrysy, odporność, brak efektów | w trakcie |
 | 4. Transformacje | Skala, przesunięcie, obrót, pivot, alfa, strony, culling | – |
 | 5. GUI | Centralny edytor, DragNumberField, zakładki, historia | – |
 | 6. Multiplayer | Blokady, autozapis, synchronizacja | – |

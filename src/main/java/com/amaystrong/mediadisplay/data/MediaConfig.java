@@ -78,6 +78,9 @@ public final class MediaConfig {
         c.rotZ = 0f;
         c.baseYaw = newBaseYaw;
         c.attach = newAttach;
+        if (newAttach == ATTACH_CEILING && c.anchor == ANCHOR_DEFAULT) {
+            c.anchor = ANCHOR_TOP_CENTER; // pod sufitem obraz wisi i rośnie w dół
+        }
         return c;
     }
 
