@@ -5,13 +5,17 @@ import com.amaystrong.mediadisplay.MediaDisplayConfig;
 import com.amaystrong.mediadisplay.block.MediaMountBlockEntity;
 import com.amaystrong.mediadisplay.block.MountTracker;
 import com.amaystrong.mediadisplay.client.ClientUpload;
+import com.amaystrong.mediadisplay.client.cache.ClientPrefs;
 import com.amaystrong.mediadisplay.data.MediaConfig;
 import com.amaystrong.mediadisplay.media.ClientCatalog;
+import com.amaystrong.mediadisplay.media.ClientPresets;
 import com.amaystrong.mediadisplay.media.MediaEntry;
+import com.amaystrong.mediadisplay.media.Preset;
 import com.amaystrong.mediadisplay.network.CloseEditorPacket;
-import com.amaystrong.mediadisplay.network.ImportUrlPacket;
 import com.amaystrong.mediadisplay.network.ModNetwork;
+import com.amaystrong.mediadisplay.network.PresetSavePacket;
 import com.amaystrong.mediadisplay.network.UpdateMountPacket;
+import com.amaystrong.mediadisplay.server.PresetLibrary;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
@@ -22,25 +26,18 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-import org.lwjgl.PointerBuffer;
-import org.lwjgl.system.MemoryStack;
-import org.lwjgl.util.tinyfd.TinyFileDialogs;
 
-import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.DoubleConsumer;
 import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
@@ -54,7 +51,6 @@ public class MediaEditorScreen extends Screen {
     private static final int HISTORY_LIMIT = 10;
     private static final long SEND_INTERVAL_MS = 50;
     private static final long HEARTBEAT_MS = 10_000;
-    private static final long STATUS_MS = 6_000;
     private static final int LOCK_GRACE_TICKS = 40;
 
     private static final int C_WINDOW = 0xF2161A21;
@@ -63,8 +59,7 @@ public class MediaEditorScreen extends Screen {
     private static final int C_MUTED = 0xFF8E98A6;
     private static final int C_HEADER = 0xFFB8C2CF;
     private static final int C_ACCENT = 0xFF4CAF50;
-    private static final int C_ERROR = 0xFFFF6B6B;
-    private static final int C_OK = 0xFF9BE39E;
+    private static final int C_ERROR = StatusLine.C_ERROR;
     private static final int C_X = 0xFFFF5A5A, C_Y = 0xFF5AD25A, C_Z = 0xFF5A9BFF;
     private static final int ROW_H = 11;
     private static final int ROW_STEP = 13;
@@ -85,8 +80,6 @@ public class MediaEditorScreen extends Screen {
     @Nullable
     private static MediaEditorScreen current;
     private static Tab lastTab = Tab.TRANSFORM;
-    @Nullable
-    private static String lastDirectory;
 
     private final BlockPos pos;
     private final MediaConfig working;
@@ -100,7 +93,14 @@ public class MediaEditorScreen extends Screen {
     private long lastSendMs;
     private long lastHeartbeatMs;
     private boolean closed;
+    /** Otwarte okno podrzędne (biblioteka) – edytor dalej trzyma blokadę i autozapis. */
+    private boolean suspended;
     private int ticksOpen;
+    /** Numer ostatniej wysłanej aktualizacji (korekta serwera dotyczy tylko najnowszej). */
+    private int sendSeq;
+    @Nullable
+    private MediaConfig deferredCorrection;
+    private int deferredSeq;
 
     private Tab tab;
     private final EditorPreview preview = new EditorPreview();
@@ -113,17 +113,11 @@ public class MediaEditorScreen extends Screen {
     private String urlText = "";
     @Nullable
     private LibraryGrid grid;
+    @Nullable
+    private EditBox presetBox;
+    private String presetName = "";
 
-    @Nullable
-    private Component status;
-    private int statusColor;
-    private long statusUntil;
-
-    @Nullable
-    private String pendingSha;
-    @Nullable
-    private Set<String> pendingKnown;
-    private long pendingUntil;
+    private final PendingImport pending = new PendingImport();
 
     private int winX, winY, winW, winH;
     private int panelX, panelY, panelW, panelH;
@@ -159,18 +153,8 @@ public class MediaEditorScreen extends Screen {
         return working;
     }
 
-    /** Komunikat MediaDisplay (import, przesyłanie, błędy) – pokazywany w linii stanu edytora. */
-    public static void onStatus(Component message) {
-        MediaEditorScreen s = current;
-        if (s == null) return;
-        boolean error = message.getContents() instanceof TranslatableContents tc && tc.getKey().startsWith("error.");
-        s.setStatus(message, error ? C_ERROR : C_OK);
-    }
-
     private void setStatus(Component message, int color) {
-        status = message;
-        statusColor = color;
-        statusUntil = Util.getMillis() + STATUS_MS;
+        StatusLine.post(message, color);
     }
 
     @Override
@@ -183,6 +167,7 @@ public class MediaEditorScreen extends Screen {
     @Override
     protected void init() {
         current = this;
+        suspended = false;
         MountTracker.setEditing(pos);
         applyPreview();
 
@@ -192,6 +177,7 @@ public class MediaEditorScreen extends Screen {
         tabRects.clear();
         urlBox = null;
         grid = null;
+        presetBox = null;
 
         winW = Math.min(width - 12, 440);
         winH = Math.min(height - 10, 256);
@@ -373,8 +359,45 @@ public class MediaEditorScreen extends Screen {
         header(x, y, "gui.mediadisplay.tab.library");
         y += HEADER_STEP;
         y = info(x, y, panelW, () -> Component.translatable("gui.mediadisplay.library_info"), C_MUTED) + 6;
-        addRenderableWidget(new FlatButton(x, y, Math.min(panelW, 150), 13, () -> Component.translatable("gui.mediadisplay.library_goto"),
-                () -> switchTab(Tab.MEDIA)));
+        addRenderableWidget(new FlatButton(x, y, Math.min(panelW, 150), 13, () -> Component.translatable("gui.mediadisplay.library_open"),
+                () -> openChild(new LibraryScreen(this))));
+        y += 24;
+
+        header(x, y, "gui.mediadisplay.preset_save");
+        y += HEADER_STEP;
+        y = info(x, y, panelW, () -> Component.translatable("gui.mediadisplay.preset_info"), C_MUTED) + 4;
+        int buttonW = 52;
+        presetBox = new EditBox(font, x + 1, y + 1, panelW - buttonW - 6, 11, Component.translatable("gui.mediadisplay.preset_hint"));
+        presetBox.setMaxLength(PresetLibrary.MAX_NAME);
+        presetBox.setValue(presetName);
+        presetBox.setResponder(s -> presetName = s);
+        presetBox.setHint(Component.translatable("gui.mediadisplay.preset_hint").withStyle(s -> s.withColor(0x6B7380)));
+        addRenderableWidget(presetBox);
+        FlatButton save = addRenderableWidget(new FlatButton(x + panelW - buttonW, y, buttonW, 13,
+                () -> Component.translatable("gui.mediadisplay.preset_button"), this::savePreset));
+        save.active = working.hasMedia();
+        y += 17;
+        info(x, y, panelW, () -> Component.translatable("gui.mediadisplay.preset_count", ownPresets(), PresetLibrary.MAX_PER_PLAYER), C_MUTED);
+    }
+
+    private int ownPresets() {
+        if (minecraft == null || minecraft.player == null) return 0;
+        int n = 0;
+        for (Preset p : ClientPresets.all()) if (p.authorId().equals(minecraft.player.getUUID())) n++;
+        return n;
+    }
+
+    /** Preset: materiał + skala, obroty, przesunięcia, krycie, punkt zakotwiczenia (bez orientacji bazowej). */
+    private void savePreset() {
+        String name = presetName.trim();
+        if (name.isEmpty()) {
+            setStatus(Component.translatable("error.mediadisplay.preset_name"), C_ERROR);
+            return;
+        }
+        if (!working.hasMedia()) return;
+        ModNetwork.CHANNEL.sendToServer(new PresetSavePacket(name, working.forPreset()));
+        presetName = "";
+        if (presetBox != null) presetBox.setValue("");
     }
 
     private void initMedia() {
@@ -545,7 +568,7 @@ public class MediaEditorScreen extends Screen {
         CompoundTag tag = working.save(new CompoundTag());
         if (tag.equals(lastSentTag)) return;
         if (Minecraft.getInstance().getConnection() == null) return;
-        ModNetwork.CHANNEL.sendToServer(new UpdateMountPacket(pos, working.copy()));
+        ModNetwork.CHANNEL.sendToServer(new UpdateMountPacket(pos, ++sendSeq, working.copy()));
         lastSentTag = tag;
         lastSendMs = now;
     }
@@ -591,154 +614,83 @@ public class MediaEditorScreen extends Screen {
     }
 
     private void selectMedia(MediaEntry e) {
+        ClientPrefs.markRecent(e.id());
         if (e.id().equals(working.mediaId)) return;
-        boolean hadMedia = working.hasMedia();
-        change(() -> {
-            working.mediaId = e.id();
-            working.sourceType = "image";
-            if (!hadMedia) {
-                working.applyDefaultSize(e.width(), e.height());
-            } else if (working.lockAspect) { // nowy materiał – te same proporcje co obraz, szerokość bez zmian
-                float min = (float) MediaDisplayConfig.minScale();
-                float max = (float) MediaDisplayConfig.maxScale();
-                float r = (float) Math.max(1, e.height()) / Math.max(1, e.width());
-                float sx = working.scaleX;
-                float sy = sx * r;
-                if (sy > max) { sy = max; sx = sy / r; }
-                if (sy < min) { sy = min; sx = sy / r; }
-                working.scaleX = Mth.clamp(sx, min, max);
-                working.scaleY = Mth.clamp(sy, min, max);
-            }
-        });
+        // Nowy materiał – przy blokadzie proporcji te same proporcje co obraz, szerokość bez zmian.
+        change(() -> working.switchMedia(e.id(), e.width(), e.height()));
+    }
+
+    /** Wybór materiału w bibliotece („Użyj w obrazie”) – jedna pozycja historii. */
+    public void useMedia(MediaEntry e) {
+        selectMedia(e);
+    }
+
+    /** Preset z biblioteki: materiał i zapisana konfiguracja; orientacja bazowa zostaje z miejsca postawienia. */
+    public void usePreset(Preset p) {
+        change(() -> working.applyPreset(p.config()));
     }
 
     // ================================================================== import
 
     private boolean isOp() {
-        return minecraft != null && minecraft.player != null && minecraft.player.hasPermissions(2);
-    }
-
-    private boolean requireOp() {
-        if (isOp()) return true;
-        setStatus(Component.translatable("error.mediadisplay.no_permission"), C_ERROR);
-        return false;
+        return ImportActions.isOp();
     }
 
     private void importUrl() {
-        String url = urlText.trim();
-        if (url.isEmpty() || !requireOp()) return;
-        ModNetwork.CHANNEL.sendToServer(new ImportUrlPacket(url));
-        expectUrlImport();
-        setStatus(Component.translatable("message.mediadisplay.importing"), C_OK);
-        urlText = "";
-        if (urlBox != null) urlBox.setValue("");
+        if (ImportActions.importUrl(urlText, pending)) {
+            urlText = "";
+            if (urlBox != null) urlBox.setValue("");
+        }
     }
 
     private void pickFile() {
-        if (!requireOp()) return;
-        String result;
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            PointerBuffer filters = stack.mallocPointer(5);
-            filters.put(stack.UTF8("*.png"));
-            filters.put(stack.UTF8("*.jpg"));
-            filters.put(stack.UTF8("*.jpeg"));
-            filters.put(stack.UTF8("*.gif"));
-            filters.put(stack.UTF8("*.PNG"));
-            filters.flip();
-            result = TinyFileDialogs.tinyfd_openFileDialog(
-                    Component.translatable("gui.mediadisplay.file_dialog").getString(),
-                    lastDirectory, filters, Component.translatable("gui.mediadisplay.file_filter").getString(), false);
-        } catch (Throwable t) {
-            MediaDisplay.LOGGER.warn("Okno wyboru pliku niedostepne", t);
-            setStatus(Component.translatable("error.mediadisplay.file_dialog"), C_ERROR);
-            return;
-        }
-        if (result == null || result.isBlank()) return;
-        Path path = Path.of(result);
-        Path parent = path.getParent();
-        if (parent != null) lastDirectory = parent + java.io.File.separator;
-        expectUpload(ClientUpload.uploadFile(path));
+        ImportActions.pickFile(pending);
     }
 
     private void paste() {
-        if (!requireOp()) return;
-        ClipboardImport.Result r = ClipboardImport.read();
-        if (r instanceof ClipboardImport.Url u) {
-            urlText = u.url();
-            importUrl();
-        } else if (r instanceof ClipboardImport.FileRef f) {
-            expectUpload(ClientUpload.uploadFile(f.path()));
-        } else if (r instanceof ClipboardImport.Bitmap b) {
-            expectUpload(ClientUpload.upload(b.png(), "schowek.png"));
-        } else {
-            setStatus(Component.translatable("message.mediadisplay.clipboard_empty"), C_ERROR);
-        }
-    }
-
-    /** Po przesłaniu pliku materiał (znany po skrócie) zostanie od razu wybrany dla tego obrazu. */
-    private void expectUpload(@Nullable String sha) {
-        if (sha == null) return; // przesyłanie nie ruszyło (komunikat już jest w linii stanu)
-        pendingSha = sha;
-        pendingKnown = new HashSet<>();
-        pendingUntil = Util.getMillis() + 120_000;
-    }
-
-    /** Po imporcie z linku zostanie wybrany pierwszy nowy materiał dodany przez tego gracza. */
-    private void expectUrlImport() {
-        pendingSha = null;
-        pendingKnown = new HashSet<>();
-        for (MediaEntry e : ClientCatalog.all()) pendingKnown.add(e.id());
-        pendingUntil = Util.getMillis() + 120_000;
-    }
-
-    private void checkPendingImport() {
-        if (pendingKnown == null || minecraft == null || minecraft.player == null) return;
-        if (Util.getMillis() > pendingUntil) {
-            pendingKnown = null;
-            pendingSha = null;
-            return;
-        }
-        MediaEntry pick = pendingSha != null ? ClientCatalog.get(pendingSha) : null;
-        if (pick == null && pendingSha == null) {
-            for (MediaEntry e : ClientCatalog.all()) {
-                if (pendingKnown.contains(e.id()) || !e.authorId().equals(minecraft.player.getUUID())) continue;
-                if (pick == null || e.importedAt() > pick.importedAt()) pick = e;
-            }
-        }
-        if (pick != null) {
-            pendingKnown = null;
-            pendingSha = null;
-            selectMedia(pick);
-        }
+        ImportActions.paste(pending);
     }
 
     // ================================================================== cykl życia
 
     @Override
     public void tick() {
+        if (!keepAlive()) return;
+        MediaEntry imported = pending.poll(); // po imporcie materiał od razu wybrany dla tego obrazu
+        if (imported != null) selectMedia(imported);
+        if (urlBox != null) urlBox.tick();
+        if (presetBox != null) presetBox.tick();
+    }
+
+    /**
+     * Sprawdzenia co tick (także gdy otwarta jest biblioteka): usunięcie, odległość, blokada, autozapis, sygnał „nadal edytuję”.
+     *
+     * @return false, gdy edytor został zamknięty
+     */
+    private boolean keepAlive() {
         ticksOpen++;
         Minecraft mc = minecraft;
         if (mc == null || mc.player == null || mc.level == null) {
-            onClose();
-            return;
+            closeWith(null);
+            return false;
         }
         if (!(mc.level.getBlockEntity(pos) instanceof MediaMountBlockEntity)) { // usunięcie wygrywa z edycją
             closeWith(Component.translatable("message.mediadisplay.editor_removed"));
-            return;
+            return false;
         }
         if (mc.player.distanceToSqr(Vec3.atCenterOf(pos)) > (MediaDisplay.EDIT_RANGE + 1) * (MediaDisplay.EDIT_RANGE + 1)) {
             closeWith(Component.translatable("message.mediadisplay.editor_too_far"));
-            return;
+            return false;
         }
         String holder = MountTracker.lockHolder(pos);
         String me = mc.player.getGameProfile().getName();
         if (holder != null && !holder.equals(me)) {
             closeWith(Component.translatable("message.mediadisplay.locked", holder));
-            return;
+            return false;
         }
         if (holder == null && ticksOpen > LOCK_GRACE_TICKS) {
             closeWith(Component.translatable("message.mediadisplay.editor_lock_lost"));
-            return;
+            return false;
         }
         if (dirty) sendUpdate(false);
         long now = Util.getMillis();
@@ -746,19 +698,74 @@ public class MediaEditorScreen extends Screen {
             lastHeartbeatMs = now;
             ModNetwork.CHANNEL.sendToServer(new CloseEditorPacket(pos, true));
         }
-        checkPendingImport();
-        if (urlBox != null) urlBox.tick();
+        if (deferredCorrection != null) {
+            if (deferredSeq != sendSeq) deferredCorrection = null; // nowsza aktualizacja – serwer oceni ją od nowa
+            else if (!anyDragging() && opSnapshot == null) applyCorrection(deferredCorrection);
+        }
+        return true;
     }
 
-    private void closeWith(Component message) {
-        if (minecraft != null && minecraft.player != null) minecraft.player.displayClientMessage(message, true);
-        onClose();
+    /** Wywoływane co tick przez otwartą bibliotekę. */
+    public boolean keepAliveFromChild() {
+        return !closed && keepAlive();
+    }
+
+    private void closeWith(@Nullable Component message) {
+        if (message != null && minecraft != null && minecraft.player != null) minecraft.player.displayClientMessage(message, true);
+        if (suspended) { // otwarta biblioteka – zamykamy oba okna
+            shutdown();
+            if (minecraft != null) minecraft.setScreen(null);
+        } else {
+            onClose();
+        }
+    }
+
+    /** Otwiera okno podrzędne (bibliotekę) bez zwalniania blokady edycji. */
+    void openChild(Screen child) {
+        if (minecraft == null) return;
+        releaseFields();
+        sendUpdate(true);
+        suspended = true;
+        minecraft.setScreen(child);
+    }
+
+    /**
+     * Serwer poprawił aktualizację (limity, usunięty materiał). Dotyczy tylko ostatniej wysłanej;
+     * w trakcie przeciągania czeka na koniec operacji.
+     */
+    public void serverCorrection(int seq, MediaConfig config) {
+        if (seq != sendSeq) return;
+        if (anyDragging() || opSnapshot != null) {
+            deferredCorrection = config;
+            deferredSeq = seq;
+            return;
+        }
+        applyCorrection(config);
+    }
+
+    private void applyCorrection(MediaConfig config) {
+        deferredCorrection = null;
+        working.load(config.save(new CompoundTag()));
+        lastSentTag = working.save(new CompoundTag());
+        dirty = false;
+        applyPreview();
     }
 
     @Override
     public void removed() {
+        if (suspended) { // przejście do biblioteki – edycja trwa
+            releaseFields();
+            sendUpdate(true);
+            return;
+        }
+        shutdown();
+    }
+
+    /** Koniec edycji: wartość końcowa, zwolnienie blokady, wyczyszczenie historii. */
+    public void shutdown() {
         if (closed) return;
         closed = true;
+        suspended = false;
         releaseFields();
         sendUpdate(true);
         if (Minecraft.getInstance().getConnection() != null) {
@@ -780,12 +787,18 @@ public class MediaEditorScreen extends Screen {
                 return true; // ESC w trakcie ruchu lub wpisu nie zamyka edytora
             }
         }
+        boolean enter = keyCode == InputConstants.KEY_RETURN || keyCode == InputConstants.KEY_NUMPADENTER;
         boolean urlFocused = urlBox != null && urlBox.isFocused();
-        if (urlFocused && (keyCode == InputConstants.KEY_RETURN || keyCode == InputConstants.KEY_NUMPADENTER)) {
+        boolean presetFocused = presetBox != null && presetBox.isFocused();
+        if (urlFocused && enter) {
             importUrl();
             return true;
         }
-        if (!urlFocused && hasControlDown() && !hasAltDown()) {
+        if (presetFocused && enter) {
+            savePreset();
+            return true;
+        }
+        if (!urlFocused && !presetFocused && hasControlDown() && !hasAltDown()) {
             if (keyCode == InputConstants.KEY_Z) {
                 if (hasShiftDown()) redo();
                 else undo();
@@ -909,12 +922,13 @@ public class MediaEditorScreen extends Screen {
         int footerY = winY + winH - 11;
         Component footer;
         int footerColor;
-        if (status != null && Util.getMillis() < statusUntil) {
+        Component status = StatusLine.current();
+        if (status != null) {
             footer = status;
-            footerColor = statusColor;
+            footerColor = StatusLine.color();
         } else if (ClientUpload.busy()) {
             footer = Component.translatable("gui.mediadisplay.uploading", Math.round(ClientUpload.progress() * 100));
-            footerColor = C_OK;
+            footerColor = StatusLine.C_OK;
         } else {
             footer = Component.translatable("gui.mediadisplay.hint");
             footerColor = C_MUTED;

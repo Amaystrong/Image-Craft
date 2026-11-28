@@ -11,6 +11,7 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.Optional;
@@ -35,7 +36,9 @@ public final class PlacementPreview {
         Optional<MountRaycast.PlacementTarget> target = MountRaycast.placement(partialTick);
         if (target.isEmpty()) return;
         MountRaycast.PlacementTarget t = target.get();
-        MediaConfig config = MediaItem.getConfig(player.getMainHandItem()).copyForPlacement(t.baseYaw(), t.attach(), t.basePitch()).sanitize();
+        ItemStack held = player.getMainHandItem();
+        MediaConfig config = MediaItem.getConfig(held)
+                .copyForPlacement(t.baseYaw(), t.attach(), t.basePitch(), MediaItem.presetName(held) != null).sanitize();
 
         BlockPos pos = t.pos();
         Vec3 cam = camera.getPosition();

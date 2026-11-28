@@ -130,6 +130,18 @@ public final class MediaTextureManager {
         if (t != null && t.state != State.READY) map.remove(id);
     }
 
+    /** Materiały usunięte z biblioteki – zwolnienie tekstur z pamięci karty graficznej. */
+    public static void forget(java.util.Collection<String> ids) {
+        for (String id : ids) {
+            release(FULL.remove(id));
+            release(THUMBS.remove(id));
+        }
+    }
+
+    private static void release(@Nullable Tex t) {
+        if (t != null && t.location != null) Minecraft.getInstance().getTextureManager().release(t.location);
+    }
+
     public static void tick() {
         if (++tickCounter % 100 != 0) return;
         long now = System.currentTimeMillis();

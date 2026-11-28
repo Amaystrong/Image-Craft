@@ -4,9 +4,12 @@ import com.amaystrong.mediadisplay.MediaDisplay;
 import com.amaystrong.mediadisplay.block.MediaMountBlockEntity;
 import com.amaystrong.mediadisplay.block.MountTracker;
 import com.amaystrong.mediadisplay.client.cache.DownloadManager;
-import com.amaystrong.mediadisplay.client.gui.MediaEditorScreen;
+import com.amaystrong.mediadisplay.client.cache.ClientPrefs;
+import com.amaystrong.mediadisplay.client.gui.LibraryScreen;
+import com.amaystrong.mediadisplay.client.gui.StatusLine;
 import com.amaystrong.mediadisplay.client.texture.MediaTextureManager;
 import com.amaystrong.mediadisplay.media.ClientCatalog;
+import com.amaystrong.mediadisplay.media.ClientPresets;
 import com.amaystrong.mediadisplay.item.MediaItem;
 import com.amaystrong.mediadisplay.network.CopyMountPacket;
 import com.amaystrong.mediadisplay.network.ModNetwork;
@@ -16,7 +19,6 @@ import com.amaystrong.mediadisplay.network.RemoveMountPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.network.chat.Component;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientChatReceivedEvent;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
@@ -69,8 +71,7 @@ public final class ClientForgeEvents {
                 // Centralny edytor – serwer najpierw przyznaje blokadę edycji (jeden edytujący na obraz).
                 ModNetwork.CHANNEL.sendToServer(new OpenEditorPacket(target.get().getBlockPos()));
             } else if (player.isShiftKeyDown() && MountRaycast.aimingAtAir(pt)) {
-                // Etap 7: biblioteka.
-                player.displayClientMessage(Component.translatable("message.mediadisplay.library_soon"), true);
+                mc.setScreen(new LibraryScreen(null)); // biblioteka: „Do ręki” podmienia obraz w trzymanym Media Item
             } else {
                 MountRaycast.placement(pt).ifPresent(t ->
                         ModNetwork.CHANNEL.sendToServer(new PlaceMountPacket(t.pos(), t.baseYaw(), t.attach(), t.basePitch())));
@@ -114,13 +115,13 @@ public final class ClientForgeEvents {
         EditorAxisRenderer.render(event.getPoseStack(), event.getCamera());
     }
 
-    /** Komunikaty serwera MediaDisplay (import, błędy) trafiają też do linii stanu otwartego edytora. */
+    /** Komunikaty serwera MediaDisplay (import, błędy) trafiają też do linii stanu edytora i biblioteki. */
     @SubscribeEvent
     public static void onChat(ClientChatReceivedEvent event) {
-        if (MediaEditorScreen.current() == null || !(event.getMessage().getContents() instanceof TranslatableContents tc)) return;
+        if (!(event.getMessage().getContents() instanceof TranslatableContents tc)) return;
         String key = tc.getKey();
         if (key.startsWith("message.mediadisplay.") || key.startsWith("error.mediadisplay.")) {
-            MediaEditorScreen.onStatus(event.getMessage());
+            StatusLine.post(event.getMessage());
         }
     }
 
@@ -128,6 +129,8 @@ public final class ClientForgeEvents {
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         MountTracker.clear();
         ClientCatalog.clear();
+        ClientPresets.clear();
+        ClientPrefs.clear();
         DownloadManager.reset();
         MediaTextureManager.clear();
     }

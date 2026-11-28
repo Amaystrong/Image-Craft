@@ -2,6 +2,7 @@ package com.amaystrong.mediadisplay.block;
 
 import com.amaystrong.mediadisplay.data.MediaConfig;
 import com.amaystrong.mediadisplay.registry.ModBlockEntities;
+import com.amaystrong.mediadisplay.server.ServerMounts;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
@@ -72,21 +73,25 @@ public class MediaMountBlockEntity extends BlockEntity {
     @Override
     public void onLoad() {
         super.onLoad();
-        if (level != null && level.isClientSide) {
-            MountTracker.add(this);
-        }
+        if (level == null) return;
+        if (level.isClientSide) MountTracker.add(this);
+        else ServerMounts.add(this); // m.in. sprawdzenie, czy materiał nie został w międzyczasie usunięty
     }
 
     @Override
     public void setRemoved() {
         super.setRemoved();
-        if (level != null && level.isClientSide) MountTracker.remove(this);
+        if (level == null) return;
+        if (level.isClientSide) MountTracker.remove(this);
+        else ServerMounts.remove(this);
     }
 
     @Override
     public void onChunkUnloaded() {
         super.onChunkUnloaded();
-        if (level != null && level.isClientSide) MountTracker.remove(this);
+        if (level == null) return;
+        if (level.isClientSide) MountTracker.remove(this);
+        else ServerMounts.remove(this);
     }
 
     @Override

@@ -35,6 +35,11 @@ public final class ServerTransfer {
         if (q.size() < MAX_QUEUE_PER_PLAYER) q.add(r);
     }
 
+    /** Materiały usunięte z biblioteki – anulowanie zaległych fragmentów. */
+    public static void dropMedia(java.util.Set<String> ids) {
+        for (ArrayDeque<Request> q : QUEUES.values()) q.removeIf(r -> ids.contains(r.id()));
+    }
+
     public static void forget(UUID player) {
         QUEUES.remove(player);
     }

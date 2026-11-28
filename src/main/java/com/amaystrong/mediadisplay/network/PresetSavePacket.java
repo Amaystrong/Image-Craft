@@ -1,0 +1,39 @@
+package com.amaystrong.mediadisplay.network;
+
+import com.amaystrong.mediadisplay.data.MediaConfig;
+import com.amaystrong.mediadisplay.media.Preset;
+import com.amaystrong.mediadisplay.server.PacketLimiter;
+import com.amaystrong.mediadisplay.server.PresetLibrary;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraftforge.network.NetworkEvent;
+
+import java.util.function.Supplier;
+
+/** Klient → serwer: zapisz konfigurację z edytora jako preset biblioteki (każdy gracz). */
+public record PresetSavePacket(String name, MediaConfig config) {
+
+    public static void encode(PresetSavePacket p, FriendlyByteBuf buf) {
+        buf.writeUtf(p.name, 128);
+        p.config.write(buf);
+    }
+
+    public static PresetSavePacket decode(FriendlyByteBuf buf) {
+        return new PresetSavePacket(buf.readUtf(128), MediaConfig.read(buf));
+    }
+
+    public static void handle(PresetSavePacket p, Supplier<NetworkEvent.Context> ctx) {
+        ServerPlayer player = ctx.get().getSender();
+        if (player == null || !PacketLimiter.allow(player, PacketLimiter.Kind.LIBRARY)) return;
+        PresetLibrary lib = PresetLibrary.get();
+        if (lib == null) return;
+        Object result = lib.create(player, p.name, p.config);
+        if (result instanceof Preset preset) {
+            player.sendSystemMessage(Component.translatable("message.mediadisplay.preset_saved", preset.name()).withStyle(ChatFormatting.GREEN));
+        } else {
+            player.sendSystemMessage(Component.translatable((String) result, PresetLibrary.MAX_PER_PLAYER).withStyle(ChatFormatting.RED));
+        }
+    }
+}

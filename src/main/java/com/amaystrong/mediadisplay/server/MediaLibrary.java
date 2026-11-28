@@ -27,11 +27,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -44,8 +46,10 @@ import java.util.concurrent.Executors;
  * <ul>
  *     <li>files/&lt;sha256&gt;.&lt;ext&gt; – oryginalne pliki</li>
  *     <li>thumbnails/&lt;sha256&gt;.png – miniatury</li>
- *     <li>library.json – wpisy (nazwa, format, wymiary, autor importu…)</li>
+ *     <li>library.json – wpisy (nazwa, format, wymiary, autor importu, folder…) i lista trwale usuniętych</li>
  * </ul>
+ * Trwale usunięte materiały zostają zapamiętane, żeby ich wystąpienia w niezaładowanych chunkach i kopie
+ * w ekwipunkach graczy offline zniknęły przy następnym wczytaniu. Ponowny import przywraca materiał.
  */
 public final class MediaLibrary {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -63,6 +67,7 @@ public final class MediaLibrary {
     private final Path thumbsDir;
     private final Path indexFile;
     private final Map<String, MediaEntry> entries = new ConcurrentHashMap<>();
+    private final Set<String> deleted = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Long> lastImport = new ConcurrentHashMap<>();
 
     private MediaLibrary(MinecraftServer server) {
@@ -78,13 +83,13 @@ public final class MediaLibrary {
         return instance;
     }
 
-    static void start(MinecraftServer server) {
+    public static void start(MinecraftServer server) {
         MediaLibrary lib = new MediaLibrary(server);
         lib.load();
         instance = lib;
     }
 
-    static void stop() {
+    public static void stop() {
         instance = null;
     }
 
@@ -98,6 +103,11 @@ public final class MediaLibrary {
 
     public Optional<MediaEntry> get(String id) {
         return Optional.ofNullable(entries.get(id));
+    }
+
+    /** Materiał trwale usunięty przez OP (i nie zaimportowany ponownie). */
+    public boolean isDeleted(String id) {
+        return id != null && !id.isEmpty() && deleted.contains(id);
     }
 
     /** Wyszukiwanie dla komend: pełny id, prefiks id (min. 6 znaków), nazwa dokładna, fragment nazwy. */
@@ -188,11 +198,72 @@ public final class MediaLibrary {
             }
         }, IO).thenApplyAsync(entry -> {
             if (entries.putIfAbsent(entry.id(), entry) == null) {
+                deleted.remove(entry.id());
                 save();
-                ModNetwork.CHANNEL.send(PacketDistributor.ALL.noArg(), new CatalogSyncPacket(false, List.of(entry)));
+                ModNetwork.CHANNEL.send(PacketDistributor.ALL.noArg(), CatalogSyncPacket.added(List.of(entry)));
             }
             return entry;
         }, server);
+    }
+
+    // ------------------------------------------------------------------ zarządzanie (OP)
+
+    /**
+     * Trwałe usunięcie materiałów: wpis, plik i miniatura znikają z serwera, klienci dostają komunikat o usunięciu.
+     * Sprzątanie świata, ekwipunków i presetów robi {@link LibraryPurge}. Wątek serwera.
+     *
+     * @return identyfikatory faktycznie usuniętych materiałów
+     */
+    public List<String> delete(Collection<String> ids) {
+        List<String> removed = new ArrayList<>();
+        List<Path> files = new ArrayList<>();
+        for (String id : ids) {
+            MediaEntry e = entries.remove(id);
+            if (e == null) continue;
+            deleted.add(id);
+            removed.add(id);
+            files.add(fileFor(e));
+            files.add(thumbnailFor(id));
+        }
+        if (removed.isEmpty()) return removed;
+        save();
+        CompletableFuture.runAsync(() -> {
+            for (Path p : files) {
+                try {
+                    Files.deleteIfExists(p);
+                } catch (IOException ex) {
+                    MediaDisplay.LOGGER.warn("Nie udalo sie usunac {}", p, ex);
+                }
+            }
+        }, IO);
+        ModNetwork.CHANNEL.send(PacketDistributor.ALL.noArg(), CatalogSyncPacket.removal(List.copyOf(removed)));
+        return removed;
+    }
+
+    /** Zmiana nazwy i/lub folderu (null – bez zmiany). Wątek serwera. */
+    public int edit(Collection<String> ids, @Nullable String name, @Nullable String folder) {
+        List<MediaEntry> changed = new ArrayList<>();
+        for (String id : ids) {
+            MediaEntry e = entries.get(id);
+            if (e == null) continue;
+            MediaEntry n = new MediaEntry(e.id(), name != null ? cleanName(name) : e.name(), e.format(), e.width(), e.height(),
+                    e.size(), e.frames(), e.authorId(), e.authorName(), e.importedAt(), folder != null ? cleanFolder(folder) : e.folder());
+            if (n.equals(e)) continue;
+            entries.put(id, n);
+            changed.add(n);
+        }
+        if (!changed.isEmpty()) {
+            save();
+            ModNetwork.CHANNEL.send(PacketDistributor.ALL.noArg(), CatalogSyncPacket.added(changed));
+        }
+        return changed.size();
+    }
+
+    /** Nazwa folderu: bez znaków sterujących, najwyżej 32 znaki; pusta = bez folderu. */
+    public static String cleanFolder(String raw) {
+        String s = raw == null ? "" : raw.replaceAll("[\\p{Cntrl}]", "").replace('\\', '/').trim();
+        if (s.length() > 32) s = s.substring(0, 32).trim();
+        return s;
     }
 
     public static String cleanName(String raw) {
@@ -223,11 +294,18 @@ public final class MediaLibrary {
                         UUID.fromString(o.get("authorId").getAsString()),
                         o.get("authorName").getAsString(),
                         o.get("importedAt").getAsLong(),
-                        o.has("folder") ? o.get("folder").getAsString() : "");
+                        o.has("folder") ? cleanFolder(o.get("folder").getAsString()) : "");
                 if (Files.isRegularFile(fileFor(e))) {
                     entries.put(e.id(), e);
                 } else {
                     MediaDisplay.LOGGER.warn("Brak pliku biblioteki {} – wpis pominiety", e.fileName());
+                }
+            }
+            JsonObject rootObj = root.getAsJsonObject();
+            if (rootObj.has("deleted")) {
+                for (JsonElement el : rootObj.getAsJsonArray("deleted")) {
+                    String id = el.getAsString();
+                    if (!entries.containsKey(id)) deleted.add(id);
                 }
             }
             MediaDisplay.LOGGER.info("Biblioteka MediaDisplay: {} materialow", entries.size());
@@ -253,9 +331,12 @@ public final class MediaLibrary {
             o.addProperty("folder", e.folder());
             arr.add(o);
         }
+        JsonArray gone = new JsonArray();
+        for (String id : deleted) gone.add(id);
         JsonObject root = new JsonObject();
-        root.addProperty("version", 1);
+        root.addProperty("version", 2);
         root.add("entries", arr);
+        root.add("deleted", gone);
         try {
             Files.createDirectories(this.root);
             writeAtomic(indexFile, GSON.toJson(root).getBytes(StandardCharsets.UTF_8));

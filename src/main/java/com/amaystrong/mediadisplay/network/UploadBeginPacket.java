@@ -1,6 +1,7 @@
 package com.amaystrong.mediadisplay.network;
 
 import com.amaystrong.mediadisplay.server.UploadManager;
+import com.amaystrong.mediadisplay.server.PacketLimiter;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.network.NetworkEvent;
@@ -22,6 +23,6 @@ public record UploadBeginPacket(int uploadId, String name, int size) {
 
     public static void handle(UploadBeginPacket p, Supplier<NetworkEvent.Context> ctx) {
         ServerPlayer player = ctx.get().getSender();
-        if (player != null) UploadManager.begin(player, p.uploadId, p.name, p.size);
+        if (player != null && PacketLimiter.allow(player, PacketLimiter.Kind.LIBRARY)) UploadManager.begin(player, p.uploadId, p.name, p.size);
     }
 }

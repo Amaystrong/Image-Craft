@@ -4,6 +4,7 @@ import com.amaystrong.mediadisplay.MediaDisplay;
 import com.amaystrong.mediadisplay.block.MediaMountBlockEntity;
 import com.amaystrong.mediadisplay.item.MediaItem;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.network.NetworkDirection;
@@ -11,8 +12,11 @@ import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.simple.SimpleChannel;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public final class ModNetwork {
-    private static final String PROTOCOL = "5";
+    private static final String PROTOCOL = "6";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             MediaDisplay.id("main"), () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
 
@@ -62,6 +66,45 @@ public final class ModNetwork {
         CHANNEL.messageBuilder(CloseEditorPacket.class, id++, NetworkDirection.PLAY_TO_SERVER)
                 .encoder(CloseEditorPacket::encode).decoder(CloseEditorPacket::decode)
                 .consumerMainThread(CloseEditorPacket::handle).add();
+        CHANNEL.messageBuilder(EditorSyncPacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(EditorSyncPacket::encode).decoder(EditorSyncPacket::decode)
+                .consumerMainThread(EditorSyncPacket::handle).add();
+        CHANNEL.messageBuilder(LibraryDeletePacket.class, id++, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(LibraryDeletePacket::encode).decoder(LibraryDeletePacket::decode)
+                .consumerMainThread(LibraryDeletePacket::handle).add();
+        CHANNEL.messageBuilder(LibraryEditPacket.class, id++, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(LibraryEditPacket::encode).decoder(LibraryEditPacket::decode)
+                .consumerMainThread(LibraryEditPacket::handle).add();
+        CHANNEL.messageBuilder(LibraryTakePacket.class, id++, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(LibraryTakePacket::encode).decoder(LibraryTakePacket::decode)
+                .consumerMainThread(LibraryTakePacket::handle).add();
+        CHANNEL.messageBuilder(PresetSavePacket.class, id++, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(PresetSavePacket::encode).decoder(PresetSavePacket::decode)
+                .consumerMainThread(PresetSavePacket::handle).add();
+        CHANNEL.messageBuilder(PresetDeletePacket.class, id++, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(PresetDeletePacket::encode).decoder(PresetDeletePacket::decode)
+                .consumerMainThread(PresetDeletePacket::handle).add();
+        CHANNEL.messageBuilder(PresetSyncPacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(PresetSyncPacket::encode).decoder(PresetSyncPacket::decode)
+                .consumerMainThread(PresetSyncPacket::handle).add();
+    }
+
+    // --- Listy identyfikatorów (biblioteka, presety) ---
+
+    public static final int MAX_IDS = 1024;
+
+    static void writeIds(FriendlyByteBuf buf, List<String> ids) {
+        int n = Math.min(ids.size(), MAX_IDS);
+        buf.writeVarInt(n);
+        for (int i = 0; i < n; i++) buf.writeUtf(ids.get(i), 64);
+    }
+
+    static List<String> readIds(FriendlyByteBuf buf) {
+        int n = buf.readVarInt();
+        if (n < 0 || n > MAX_IDS) throw new IllegalArgumentException("Too many ids: " + n);
+        List<String> ids = new ArrayList<>(n);
+        for (int i = 0; i < n; i++) ids.add(buf.readUtf(64));
+        return ids;
     }
 
     // --- Wspólne walidacje po stronie serwera ---
