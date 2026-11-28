@@ -16,7 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class ModNetwork {
-    private static final String PROTOCOL = "6";
+    private static final String PROTOCOL = "7";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             MediaDisplay.id("main"), () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
 
@@ -87,6 +87,9 @@ public final class ModNetwork {
         CHANNEL.messageBuilder(PresetSyncPacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(PresetSyncPacket::encode).decoder(PresetSyncPacket::decode)
                 .consumerMainThread(PresetSyncPacket::handle).add();
+        CHANNEL.messageBuilder(UploadResultPacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(UploadResultPacket::encode).decoder(UploadResultPacket::decode)
+                .consumerMainThread(UploadResultPacket::handle).add();
     }
 
     // --- Listy identyfikatorów (biblioteka, presety) ---

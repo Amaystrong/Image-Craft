@@ -15,18 +15,19 @@ import java.io.File;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
- * CTRL+V w edytorze: link, ścieżka lub skopiowany plik (GIF zachowuje animację) albo bitmapa
- * ze schowka (np. zrzut ekranu – zawsze pojedyncza klatka, zapisywana jako PNG).
+ * CTRL+V w edytorze i bibliotece: link, ścieżki albo pliki skopiowane w Eksploratorze (wszystkie naraz; GIF zachowuje
+ * animację) albo bitmapa ze schowka (np. zrzut ekranu – zawsze pojedyncza klatka, zapisywana jako PNG).
  */
 final class ClipboardImport {
-    sealed interface Result permits Url, FileRef, Bitmap, Nothing {}
+    sealed interface Result permits Url, FileList, Bitmap, Nothing {}
 
     record Url(String url) implements Result {}
 
-    record FileRef(Path path) implements Result {}
+    record FileList(List<Path> paths) implements Result {}
 
     record Bitmap(byte[] png) implements Result {}
 
@@ -36,23 +37,37 @@ final class ClipboardImport {
 
     static Result read() {
         String text = Minecraft.getInstance().keyboardHandler.getClipboard();
-        if (text != null) {
-            text = text.trim();
-            int nl = text.indexOf('\n');
-            if (nl > 0) text = text.substring(0, nl).trim();
-            if (text.length() > 1 && text.startsWith("\"") && text.endsWith("\"")) text = text.substring(1, text.length() - 1);
-            if (text.startsWith("http://") || text.startsWith("https://")) return new Url(text);
-            Path path = asPath(text);
-            if (path != null) return new FileRef(path);
+        if (text != null && !text.isBlank()) {
+            List<String> lines = new ArrayList<>();
+            for (String line : text.split("\\R")) {
+                line = unquote(line.trim());
+                if (!line.isEmpty()) lines.add(line);
+            }
+            if (!lines.isEmpty()) {
+                String first = lines.get(0);
+                if (first.startsWith("http://") || first.startsWith("https://")) return new Url(first);
+                List<Path> paths = new ArrayList<>();
+                for (String line : lines) {
+                    Path path = asPath(line);
+                    if (path != null) paths.add(path);
+                }
+                if (!paths.isEmpty()) return new FileList(paths);
+            }
         }
+        List<Path> copied = WinClipboard.files(); // pliki skopiowane w Eksploratorze Windows (CTRL+C)
+        if (!copied.isEmpty()) return new FileList(copied);
         return readAwt();
+    }
+
+    private static String unquote(String s) {
+        return s.length() > 1 && s.startsWith("\"") && s.endsWith("\"") ? s.substring(1, s.length() - 1) : s;
     }
 
     private static Path asPath(String text) {
         if (text.isEmpty()) return null;
         try {
             Path p = text.startsWith("file:") ? Path.of(URI.create(text)) : Path.of(text);
-            return Files.isRegularFile(p) ? p : null;
+            return p.isAbsolute() && Files.exists(p) ? p : null; // tylko pełne ścieżki – zwykły tekst nie jest plikiem
         } catch (Exception e) {
             return null;
         }
@@ -66,9 +81,11 @@ final class ClipboardImport {
             if (cb.isDataFlavorAvailable(DataFlavor.javaFileListFlavor)) {
                 Object data = cb.getData(DataFlavor.javaFileListFlavor);
                 if (data instanceof List<?> files) {
+                    List<Path> paths = new ArrayList<>();
                     for (Object o : files) {
-                        if (o instanceof File f && f.isFile()) return new FileRef(f.toPath());
+                        if (o instanceof File f && f.exists()) paths.add(f.toPath());
                     }
+                    if (!paths.isEmpty()) return new FileList(paths);
                 }
             }
             if (cb.isDataFlavorAvailable(DataFlavor.imageFlavor)) {

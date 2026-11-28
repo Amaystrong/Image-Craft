@@ -11,9 +11,15 @@ import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.util.tinyfd.TinyFileDialogs;
 
+import java.io.File;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
-/** Import do biblioteki serwera (tylko OP): link, plik z dysku, schowek. Wspólne dla edytora i biblioteki. */
+/**
+ * Import do biblioteki serwera (tylko OP): link, pliki z dysku (wiele naraz), schowek, przeciąganie plików do okna.
+ * Wspólne dla edytora i biblioteki.
+ */
 public final class ImportActions {
     @Nullable
     private static String lastDirectory;
@@ -54,17 +60,32 @@ public final class ImportActions {
             filters.flip();
             result = TinyFileDialogs.tinyfd_openFileDialog(
                     Component.translatable("gui.mediadisplay.file_dialog").getString(),
-                    lastDirectory, filters, Component.translatable("gui.mediadisplay.file_filter").getString(), false);
+                    lastDirectory, filters, Component.translatable("gui.mediadisplay.file_filter").getString(), true);
         } catch (Throwable t) {
             MediaDisplay.LOGGER.warn("Okno wyboru pliku niedostepne", t);
             StatusLine.post(Component.translatable("error.mediadisplay.file_dialog"));
             return;
         }
         if (result == null || result.isBlank()) return;
-        Path path = Path.of(result);
-        Path parent = path.getParent();
-        if (parent != null) lastDirectory = parent + java.io.File.separator;
-        pending.expectUpload(ClientUpload.uploadFile(path));
+        List<Path> paths = new ArrayList<>();
+        for (String part : result.split("\\|")) { // wiele plików: ścieżki rozdzielone znakiem |
+            if (part.isBlank()) continue;
+            try {
+                paths.add(Path.of(part));
+            } catch (Exception ignored) {
+                // nieprawidłowa ścieżka – pomijamy
+            }
+        }
+        if (paths.isEmpty()) return;
+        Path parent = paths.get(0).getParent();
+        if (parent != null) lastDirectory = parent + File.separator;
+        pending.expectUpload(ClientUpload.enqueueFiles(paths));
+    }
+
+    /** Pliki przeciągnięte z Eksploratora do okna gry. */
+    public static void dropFiles(List<Path> paths, PendingImport pending) {
+        if (paths.isEmpty() || !requireOp()) return;
+        pending.expectUpload(ClientUpload.enqueueFiles(paths));
     }
 
     public static void paste(PendingImport pending) {
@@ -72,10 +93,10 @@ public final class ImportActions {
         ClipboardImport.Result r = ClipboardImport.read();
         if (r instanceof ClipboardImport.Url u) {
             importUrl(u.url(), pending);
-        } else if (r instanceof ClipboardImport.FileRef f) {
-            pending.expectUpload(ClientUpload.uploadFile(f.path()));
+        } else if (r instanceof ClipboardImport.FileList f) {
+            pending.expectUpload(ClientUpload.enqueueFiles(f.paths()));
         } else if (r instanceof ClipboardImport.Bitmap b) {
-            pending.expectUpload(ClientUpload.upload(b.png(), "schowek.png"));
+            pending.expectUpload(ClientUpload.enqueueBytes(b.png(), "schowek.png"));
         } else {
             StatusLine.post(Component.translatable("message.mediadisplay.clipboard_empty"), StatusLine.C_ERROR);
         }

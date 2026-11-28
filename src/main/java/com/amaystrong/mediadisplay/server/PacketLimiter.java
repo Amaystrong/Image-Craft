@@ -19,7 +19,9 @@ public final class PacketLimiter {
         /** Stawianie, usuwanie, kopiowanie, otwieranie edytora. */
         ACTION(10, 20),
         /** Import, biblioteka, presety. */
-        LIBRARY(5, 12);
+        LIBRARY(5, 12),
+        /** Początek przesyłania pliku (kolejne pliki importu wielu plików; klient wysyła najwyżej ~8/s). */
+        UPLOAD(10, 20);
 
         final double perSecond;
         final double burst;

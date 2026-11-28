@@ -17,6 +17,7 @@ public final class MediaDisplayConfig {
     public static final ForgeConfigSpec.IntValue MAX_GIF_FRAMES;
     public static final ForgeConfigSpec.IntValue MAX_GIF_DECODED_MB;
     public static final ForgeConfigSpec.IntValue IMPORT_COOLDOWN_SECONDS;
+    public static final ForgeConfigSpec.IntValue MAX_FILES_PER_IMPORT;
     public static final ForgeConfigSpec.IntValue SEND_KBPS_PER_PLAYER;
     public static final ForgeConfigSpec.IntValue SEND_KBPS_TOTAL;
 
@@ -40,6 +41,8 @@ public final class MediaDisplayConfig {
         MAX_GIF_FRAMES = b.comment("Maksymalna liczba klatek GIF").defineInRange("maxGifFrames", 500, 1, 5000);
         MAX_GIF_DECODED_MB = b.comment("Maksymalna pamiec GIF-a po zdekodowaniu (MB)").defineInRange("maxGifDecodedMb", 256, 16, 4096);
         IMPORT_COOLDOWN_SECONDS = b.comment("Minimalny odstep miedzy importami jednego gracza (s)").defineInRange("importCooldownSeconds", 3, 0, 600);
+        MAX_FILES_PER_IMPORT = b.comment("Maksymalna liczba plikow w jednym imporcie wielu plikow (CTRL+V, wybor wielu plikow, przeciaganie)",
+                "Odstep importCooldownSeconds obowiazuje miedzy takimi importami, a nie miedzy plikami jednego importu").defineInRange("maxFilesPerImport", 100, 1, 1000);
         b.pop();
         b.push("transfer");
         SEND_KBPS_PER_PLAYER = b.comment("Maksymalna predkosc wysylania plikow do jednego gracza (KB/s)").defineInRange("sendKBpsPerPlayer", 2048, 16, 1_000_000);
@@ -71,6 +74,7 @@ public final class MediaDisplayConfig {
     public static int maxGifFrames() { return SERVER_SPEC.isLoaded() ? MAX_GIF_FRAMES.get() : 500; }
     public static long maxGifDecodedBytes() { return (SERVER_SPEC.isLoaded() ? MAX_GIF_DECODED_MB.get() : 256) * 1024L * 1024L; }
     public static int importCooldownSeconds() { return SERVER_SPEC.isLoaded() ? IMPORT_COOLDOWN_SECONDS.get() : 3; }
+    public static int maxFilesPerImport() { return SERVER_SPEC.isLoaded() ? MAX_FILES_PER_IMPORT.get() : 100; }
     public static long sendBytesPerTickPerPlayer() { return (SERVER_SPEC.isLoaded() ? SEND_KBPS_PER_PLAYER.get() : 2048) * 1024L / 20L; }
     public static long sendBytesPerTickTotal() { return (SERVER_SPEC.isLoaded() ? SEND_KBPS_TOTAL.get() : 8192) * 1024L / 20L; }
 

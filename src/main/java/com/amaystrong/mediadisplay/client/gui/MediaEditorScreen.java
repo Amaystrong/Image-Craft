@@ -33,6 +33,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
+import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -702,6 +703,12 @@ public class MediaEditorScreen extends Screen {
         ImportActions.paste(pending);
     }
 
+    /** Pliki przeciągnięte z Eksploratora do okna gry – import (OP); pierwszy trafia do tego obrazu. */
+    @Override
+    public void onFilesDrop(List<Path> paths) {
+        ImportActions.dropFiles(paths, pending);
+    }
+
     // ================================================================== cykl życia
 
     @Override
@@ -978,8 +985,8 @@ public class MediaEditorScreen extends Screen {
         if (status != null) {
             footer = status;
             footerColor = StatusLine.color();
-        } else if (ClientUpload.busy()) {
-            footer = Component.translatable("gui.mediadisplay.uploading", Math.round(ClientUpload.progress() * 100));
+        } else if (ClientUpload.statusText() != null) {
+            footer = ClientUpload.statusText();
             footerColor = StatusLine.C_OK;
         } else {
             footer = Component.translatable("gui.mediadisplay.hint");
