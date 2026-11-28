@@ -68,6 +68,28 @@ public final class MediaConfig {
     /** Czas animacji w ms (przed zapętleniem) zatrzymany pauzą. */
     public long animPausedAt;
 
+    // --- Efekty ruchu (0 = wyłączony); faza z czasu gry serwera – u wszystkich graczy taka sama ---
+    public static final float MAX_SPIN = 720f, MAX_BOB = 4f, MAX_SHAKE = 0.5f, MAX_SWING = 90f;
+    public static final float MIN_PERIOD = 0.2f, MAX_PERIOD = 30f;
+    public static final int AXIS_X = 0, AXIS_Y = 1, AXIS_Z = 2;
+    /** Obrót ciągły w °/s wokół lokalnej osi obrazu przez jego środek. */
+    public float spinSpeed;
+    public int spinAxis = AXIS_Y;
+    /** Unoszenie w górę i w dół: wysokość w blokach i okres w sekundach. */
+    public float bobHeight;
+    public float bobPeriod = 2f;
+    /** Drżenie: największe odchylenie w blokach. */
+    public float shakeStrength;
+    /** Kołysanie wokół punktu zakotwiczenia (jak wahadło): kąt w stopniach i okres. */
+    public float swingAngle;
+    public float swingPeriod = 2f;
+    /** Pulsowanie rozmiaru: ułamek rozmiaru (0–1) i okres. */
+    public float pulseAmount;
+    public float pulsePeriod = 1.5f;
+    /** Miganie: ułamek krycia, o jaki obraz przygasa (0–1), i okres. */
+    public float fadeAmount;
+    public float fadePeriod = 2f;
+
     /** Obraz leży płasko (na podłodze albo na suficie). */
     public boolean flat() {
         return Math.abs(basePitch) > 45f;
@@ -219,6 +241,17 @@ public final class MediaConfig {
         renderRange = Mth.clamp(renderRange, 1, MediaDisplayConfig.maxRenderRange());
         animSpeed = clampFinite(animSpeed, MIN_ANIM_SPEED, MAX_ANIM_SPEED, 1f);
         animPausedAt = Math.max(0L, animPausedAt);
+        spinSpeed = clampFinite(spinSpeed, -MAX_SPIN, MAX_SPIN, 0f);
+        spinAxis = Mth.clamp(spinAxis, AXIS_X, AXIS_Z);
+        bobHeight = clampFinite(bobHeight, 0f, MAX_BOB, 0f);
+        bobPeriod = clampFinite(bobPeriod, MIN_PERIOD, MAX_PERIOD, 2f);
+        shakeStrength = clampFinite(shakeStrength, 0f, MAX_SHAKE, 0f);
+        swingAngle = clampFinite(swingAngle, 0f, MAX_SWING, 0f);
+        swingPeriod = clampFinite(swingPeriod, MIN_PERIOD, MAX_PERIOD, 2f);
+        pulseAmount = clampFinite(pulseAmount, 0f, 1f, 0f);
+        pulsePeriod = clampFinite(pulsePeriod, MIN_PERIOD, MAX_PERIOD, 1.5f);
+        fadeAmount = clampFinite(fadeAmount, 0f, 1f, 0f);
+        fadePeriod = clampFinite(fadePeriod, MIN_PERIOD, MAX_PERIOD, 2f);
         if (mediaId.length() > 64 || !mediaId.matches("[0-9a-f]*")) {
             mediaId = "";
         }
@@ -262,6 +295,17 @@ public final class MediaConfig {
         t.putBoolean("apause", animPaused);
         t.putLong("astart", animStart);
         t.putLong("apos", animPausedAt);
+        t.putFloat("fxspin", spinSpeed);
+        t.putInt("fxaxis", spinAxis);
+        t.putFloat("fxbob", bobHeight);
+        t.putFloat("fxbobp", bobPeriod);
+        t.putFloat("fxshake", shakeStrength);
+        t.putFloat("fxswing", swingAngle);
+        t.putFloat("fxswingp", swingPeriod);
+        t.putFloat("fxpulse", pulseAmount);
+        t.putFloat("fxpulsep", pulsePeriod);
+        t.putFloat("fxfade", fadeAmount);
+        t.putFloat("fxfadep", fadePeriod);
         return t;
     }
 
@@ -290,6 +334,22 @@ public final class MediaConfig {
         animPaused = t.getBoolean("apause");
         animStart = t.getLong("astart");
         animPausedAt = t.getLong("apos");
+        spinSpeed = t.getFloat("fxspin");
+        spinAxis = t.contains("fxaxis") ? t.getInt("fxaxis") : AXIS_Y;
+        bobHeight = t.getFloat("fxbob");
+        bobPeriod = t.contains("fxbobp") ? t.getFloat("fxbobp") : 2f;
+        shakeStrength = t.getFloat("fxshake");
+        swingAngle = t.getFloat("fxswing");
+        swingPeriod = t.contains("fxswingp") ? t.getFloat("fxswingp") : 2f;
+        pulseAmount = t.getFloat("fxpulse");
+        pulsePeriod = t.contains("fxpulsep") ? t.getFloat("fxpulsep") : 1.5f;
+        fadeAmount = t.getFloat("fxfade");
+        fadePeriod = t.contains("fxfadep") ? t.getFloat("fxfadep") : 2f;
+    }
+
+    /** Czy włączony jest jakikolwiek efekt ruchu. */
+    public boolean hasEffects() {
+        return spinSpeed != 0f || bobHeight > 0f || shakeStrength > 0f || swingAngle > 0f || pulseAmount > 0f || fadeAmount > 0f;
     }
 
     /** Czas animacji w ms (bez zapętlenia) dla podanego czasu gry w tickach. */

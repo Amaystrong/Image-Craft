@@ -7,7 +7,9 @@ import com.amaystrong.mediadisplay.registry.ModCreativeTabs;
 import com.amaystrong.mediadisplay.registry.ModItems;
 import com.mojang.logging.LogUtils;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.config.ModConfig;
@@ -31,6 +33,7 @@ public class MediaDisplay {
         ModNetwork.register();
         ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, MediaDisplayConfig.SERVER_SPEC);
         ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, MediaDisplayConfig.CLIENT_SPEC);
+        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> com.amaystrong.mediadisplay.client.ClientConfigScreen::register);
     }
 
     public static ResourceLocation id(String path) {

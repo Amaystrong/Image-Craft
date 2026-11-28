@@ -1,10 +1,12 @@
 package com.amaystrong.mediadisplay.client;
 
 import com.amaystrong.mediadisplay.MediaDisplay;
+import com.amaystrong.mediadisplay.item.MediaTooltip;
 import com.amaystrong.mediadisplay.registry.ModBlockEntities;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.client.event.ModelEvent;
+import net.minecraftforge.client.event.RegisterClientTooltipComponentFactoriesEvent;
 import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
@@ -32,6 +34,11 @@ public final class ClientModEvents {
     @SubscribeEvent
     public static void registerModels(ModelEvent.RegisterAdditional event) {
         event.register(MediaItemRenderer.ICON_MODEL);
+    }
+
+    @SubscribeEvent
+    public static void registerTooltips(RegisterClientTooltipComponentFactoriesEvent event) {
+        event.register(MediaTooltip.class, MediaTooltipRenderer::new);
     }
 
     @SubscribeEvent
