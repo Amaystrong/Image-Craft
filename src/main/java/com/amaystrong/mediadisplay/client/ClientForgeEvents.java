@@ -73,19 +73,32 @@ public final class ClientForgeEvents {
                 player.displayClientMessage(Component.translatable("message.mediadisplay.library_soon"), true);
             } else {
                 MountRaycast.placement(pt).ifPresent(t ->
-                        ModNetwork.CHANNEL.sendToServer(new PlaceMountPacket(t.pos(), t.baseYaw(), t.attach())));
-            }
-        } else if (event.isPickBlock()) {
-            if (Screen.hasControlDown()) {
-                target.ifPresent(be -> ModNetwork.CHANNEL.sendToServer(new CopyMountPacket(be.getBlockPos())));
+                        ModNetwork.CHANNEL.sendToServer(new PlaceMountPacket(t.pos(), t.baseYaw(), t.attach(), t.basePitch())));
             }
         }
+        // MMB obsługuje onClientTick (vanilla nie wywołuje tego zdarzenia, gdy za obrazem nie ma bloku).
+    }
+
+    /**
+     * CTRL+MMB – kopia obrazu do ekwipunku. Kliknięcia odbieramy przed vanilla, bo vanilla zgłasza „pick block”
+     * tylko wtedy, gdy celownik trafia w blok – a obraz bez bloku za sobą to dla niej powietrze.
+     */
+    private static void handlePickKey(Minecraft mc) {
+        if (mc.screen != null || mc.player == null || !holdingMediaItem(mc.player)) return;
+        boolean clicked = false;
+        while (mc.options.keyPickItem.consumeClick()) clicked = true; // bez vanilla „pick block” z Media Item w ręce
+        if (!clicked || !Screen.hasControlDown()) return;
+        MountRaycast.pick(mc.getFrameTime())
+                .ifPresent(be -> ModNetwork.CHANNEL.sendToServer(new CopyMountPacket(be.getBlockPos())));
     }
 
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getInstance();
+        if (event.phase == TickEvent.Phase.START) {
+            handlePickKey(mc);
+            return;
+        }
         if (!mc.options.keyAttack.isDown()) attackLatch = false;
         if (!mc.options.keyUse.isDown()) useLatch = false;
         DownloadManager.tick();

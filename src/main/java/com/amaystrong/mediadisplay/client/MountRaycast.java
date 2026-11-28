@@ -22,10 +22,12 @@ import java.util.Optional;
 public final class MountRaycast {
     /** Odległość stawiania, gdy gracz celuje w powietrze. */
     private static final double AIR_PLACE_DISTANCE = 4.0;
+    /** Od tego nachylenia wzroku (w dół na podłogę / w górę na sufit) obraz kładzie się płasko. */
+    public static final float FLAT_LOOK_ANGLE = 40f;
 
     private MountRaycast() {}
 
-    public record PlacementTarget(BlockPos pos, float baseYaw, int attach) {}
+    public record PlacementTarget(BlockPos pos, float baseYaw, int attach, float basePitch) {}
 
     private static BlockHitResult clipBlocks(LocalPlayer player, ClientLevel level, float partialTick) {
         Vec3 eye = player.getEyePosition(partialTick);
@@ -84,6 +86,7 @@ public final class MountRaycast {
         BlockPos pos;
         float yaw;
         int attach = MediaConfig.ATTACH_AIR;
+        float basePitch = 0f;
         if (hit.getType() == HitResult.Type.BLOCK) {
             Direction face = hit.getDirection();
             pos = hit.getBlockPos().relative(face);
@@ -92,7 +95,12 @@ public final class MountRaycast {
                 attach = MediaConfig.ATTACH_WALL;
             } else {
                 yaw = yawTowardsPlayer(player);
-                attach = face == Direction.UP ? MediaConfig.ATTACH_FLOOR : MediaConfig.ATTACH_CEILING;
+                boolean floor = face == Direction.UP;
+                attach = floor ? MediaConfig.ATTACH_FLOOR : MediaConfig.ATTACH_CEILING;
+                // Płasko tylko przy wyraźnym patrzeniu w dół / w górę; pod małym kątem obraz stoi (wisi) jak dawniej.
+                float look = player.getViewXRot(partialTick); // dodatnie = w dół
+                if (floor && look >= FLAT_LOOK_ANGLE) basePitch = -90f;
+                else if (!floor && look <= -FLAT_LOOK_ANGLE) basePitch = 90f;
             }
         } else {
             Vec3 eye = player.getEyePosition(partialTick);
@@ -100,7 +108,7 @@ public final class MountRaycast {
             yaw = yawTowardsPlayer(player);
         }
         if (!level.getBlockState(pos).isAir()) return Optional.empty();
-        return Optional.of(new PlacementTarget(pos, yaw, attach));
+        return Optional.of(new PlacementTarget(pos, yaw, attach, basePitch));
     }
 
     /** Orientacja, w której przód obrazu (+Z lokalnie) wskazuje kierunek {@code dir}. */

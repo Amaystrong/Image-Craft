@@ -62,9 +62,14 @@ public final class MediaConfig {
         return Math.abs(basePitch) > 45f;
     }
 
-    /** Pochylenie bazowe dla sposobu postawienia: na podłodze i suficie obraz leży płasko. */
-    public static float basePitchFor(int attach) {
-        return attach == ATTACH_FLOOR ? -90f : attach == ATTACH_CEILING ? 90f : 0f;
+    /**
+     * Dozwolone pochylenie bazowe dla sposobu postawienia: na podłodze −90° (płasko) albo 0° (stoi),
+     * na suficie +90° (płasko) albo 0° (wisi), w pozostałych przypadkach 0°.
+     */
+    public static float validBasePitch(int attach, float requested) {
+        if (attach == ATTACH_FLOOR) return requested < -45f ? -90f : 0f;
+        if (attach == ATTACH_CEILING) return requested > 45f ? 90f : 0f;
+        return 0f;
     }
 
     /** Domyślny punkt zakotwiczenia dla sposobu postawienia. */
@@ -110,7 +115,7 @@ public final class MediaConfig {
     }
 
     /** Konfiguracja do ponownego postawienia: ręczne obroty X/Y/Z wracają do 0°, orientacja od nowa. */
-    public MediaConfig copyForPlacement(float newBaseYaw, int newAttach) {
+    public MediaConfig copyForPlacement(float newBaseYaw, int newAttach, float newBasePitch) {
         MediaConfig c = copy();
         boolean defaultAnchor = anchor == defaultAnchor();
         c.rotX = 0f;
@@ -118,7 +123,7 @@ public final class MediaConfig {
         c.rotZ = 0f;
         c.baseYaw = newBaseYaw;
         c.attach = newAttach;
-        c.basePitch = basePitchFor(newAttach);
+        c.basePitch = validBasePitch(newAttach, newBasePitch);
         if (defaultAnchor) {
             c.anchor = c.defaultAnchor(); // np. płasko na podłodze obraz leży środkiem na klikniętym bloku
         }

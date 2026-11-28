@@ -29,8 +29,10 @@ Gotowy plik: `build/libs/mediadisplay-<wersja>.jar`. Każdy push buduje jar w Gi
 
 ## Stawianie
 
-PPM z Media Item: na ścianie obraz przylega do ściany, na podłodze leży płasko (góra obrazu od stawiającego),
-na suficie leży płasko (czytelny, gdy patrzy się w górę z miejsca stawiania), w powietrzu stoi pionowo przodem do gracza.
+PPM z Media Item: na ścianie obraz przylega do ściany. Na podłodze leży płasko (góra obrazu od stawiającego), gdy
+patrzysz wyraźnie w dół (co najmniej 40°); pod mniejszym kątem stoi pionowo. Na suficie analogicznie: patrząc w górę
+co najmniej 40° – płasko (czytelny z miejsca stawiania), inaczej wisi pionowo. W powietrzu stoi pionowo przodem do
+gracza. CTRL+MMB kopiuje obraz z konfiguracją do ekwipunku.
 
 ## Edytor
 
