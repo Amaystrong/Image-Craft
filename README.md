@@ -26,6 +26,7 @@ Gotowy plik: `build/libs/mediadisplay-<wersja>.jar`. Każdy push buduje jar w Gi
 | 6. Multiplayer | Blokady, autozapis, synchronizacja, kontrola serwerowa | gotowe |
 | 7. Biblioteka | Kopiowanie, tooltip, import OP, zaznaczanie, usuwanie | gotowe |
 | 8. GIF i testy | Synchronizacja czasu, optymalizacja, testy łącza | gotowe (testy w grze) |
+| 9. Dodatki | Import wielu plików (0.8.1); miniatura i podgląd w ekwipunku, ustawienia w grze, efekty ruchu (0.9.0). Filmy odłożone | w toku |
 
 ## Stawianie
 
@@ -49,6 +50,24 @@ wszyscy gracze (także dołączający później) widzą tę samą klatkę. Zakł
 (0,1–4×), pauza / wznowienie, od początku, zapętlenie (bez pętli animacja zatrzymuje się na ostatniej klatce).
 Kopia i preset zachowują ustawienia animacji. Klatki trafiają do karty graficznej stopniowo; GIF większy niż limit
 `gifMemoryMb` (domyślnie 128 MB, `config/mediadisplay-client.toml`) jest proporcjonalnie zmniejszany.
+
+## Efekty ruchu
+
+Zakładka *Animacja* w edytorze, dla zdjęć i GIF-ów: *Obrót* (°/s, oś X/Y/Z, przez środek obrazu), *Unoszenie*
+(wysokość w blokach i okres), *Drżenie* (siła), *Kołysanie* (kąt i okres, wokół punktu zakotwiczenia), *Pulsowanie*
+(% rozmiaru i okres) i *Miganie* (% krycia i okres). Efekty można łączyć; *Wyłącz* zeruje wszystkie. Ruch liczony
+jest z czasu gry serwera, więc wszyscy gracze widzą to samo. Kopia i preset zachowują efekty, podlegają też
+CTRL+Z. Podgląd 3D w edytorze pokazuje obraz bez efektów (łatwiej ustawić położenie), w świecie widać je od razu.
+
+## Ekwipunek i ustawienia
+
+Ikona Media Item w ekwipunku i na pasku pokazuje miniaturę przypisanego obrazu; po najechaniu kursorem dymek ma
+powiększony podgląd (GIF animowany) oraz listę włączonych efektów.
+
+Ustawienia klienta: przycisk *Ustawienia* w bibliotece (otwartej SHIFT+PPM) albo *Konfiguracja* przy MediaDisplay na
+liście modów. Zajęte miejsce i liczba plików w cache, limit cache (512 MB, 1, 2, 5, 10 GB, bez limitu; domyślnie
+2 GB), automatyczne pobieranie całej biblioteki, wskaźnik pobierania, pamięć na jeden GIF i *Wyczyść cache* (drugie
+kliknięcie potwierdza; z serwera nic nie znika, potrzebne pliki pobiorą się ponownie).
 
 ## Biblioteka
 

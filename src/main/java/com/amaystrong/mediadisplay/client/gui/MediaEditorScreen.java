@@ -358,23 +358,61 @@ public class MediaEditorScreen extends Screen {
     private void initAnimation() {
         int x = panelX, y = panelY;
         animTabGif = isGif();
-        header(x, y, "gui.mediadisplay.tab.animation");
+
+        // Efekty ruchu – dla zdjęć i GIF-ów; w świecie, z czasu gry serwera.
+        header(x, y, "gui.mediadisplay.fx.header");
+        Component offLabel = Component.translatable("gui.mediadisplay.fx.off");
+        int offW = font.width(offLabel) + 10;
+        addRenderableWidget(new FlatButton(x + panelW - offW, y - 2, offW, 11, () -> offLabel, () -> change(this::clearEffects)));
+        y += HEADER_STEP;
+        String[] names = {"spin", "bob", "shake", "swing", "pulse", "fade"};
+        int lw = 0;
+        for (String n : names) lw = Math.max(lw, font.width(Component.translatable("gui.mediadisplay.fx." + n)));
+        lw += 4;
+        int gap = 4;
+        int left = (panelW - gap) * 3 / 5;
+        int rightX = x + left + gap;
+        int rightW = panelW - left - gap;
+
+        field(x, y, left, label("spin"), C_TEXT, lw, null, () -> working.spinSpeed, v -> working.spinSpeed = (float) v,
+                0.5, 5, -MediaConfig.MAX_SPIN, MediaConfig.MAX_SPIN, () -> 0, false, "%.0f", "°/s");
+        addRenderableWidget(new FlatButton(rightX, y, rightW, ROW_H,
+                () -> Component.translatable("gui.mediadisplay.fx.axis", AXIS_NAMES[working.spinAxis]),
+                () -> change(() -> working.spinAxis = (working.spinAxis + 1) % 3)));
+        y += ROW_STEP;
+        field(x, y, left, label("bob"), C_TEXT, lw, null, () -> working.bobHeight, v -> working.bobHeight = (float) v,
+                0.005, 0.1, 0, MediaConfig.MAX_BOB, () -> 0, false, "%.2f", " bl");
+        periodField(rightX, y, rightW, () -> working.bobPeriod, v -> working.bobPeriod = (float) v, 2.0);
+        y += ROW_STEP;
+        field(x, y, left, label("shake"), C_TEXT, lw, null, () -> working.shakeStrength, v -> working.shakeStrength = (float) v,
+                0.001, 0.01, 0, MediaConfig.MAX_SHAKE, () -> 0, false, "%.2f", " bl");
+        y += ROW_STEP;
+        field(x, y, left, label("swing"), C_TEXT, lw, null, () -> working.swingAngle, v -> working.swingAngle = (float) v,
+                0.25, 5, 0, MediaConfig.MAX_SWING, () -> 0, false, "%.0f", "°");
+        periodField(rightX, y, rightW, () -> working.swingPeriod, v -> working.swingPeriod = (float) v, 2.0);
+        y += ROW_STEP;
+        field(x, y, left, label("pulse"), C_TEXT, lw, null, () -> working.pulseAmount * 100.0, v -> working.pulseAmount = (float) (v / 100.0),
+                0.25, 5, 0, 100, () -> 0, false, "%.0f", "%");
+        periodField(rightX, y, rightW, () -> working.pulsePeriod, v -> working.pulsePeriod = (float) v, 1.5);
+        y += ROW_STEP;
+        field(x, y, left, label("fade"), C_TEXT, lw, null, () -> working.fadeAmount * 100.0, v -> working.fadeAmount = (float) (v / 100.0),
+                0.25, 5, 0, 100, () -> 0, false, "%.0f", "%");
+        periodField(rightX, y, rightW, () -> working.fadePeriod, v -> working.fadePeriod = (float) v, 2.0);
+        y += ROW_STEP + 6;
+
+        // Odtwarzanie GIF-a.
+        header(x, y, "gui.mediadisplay.fx.gif");
         y += HEADER_STEP;
         if (!animTabGif) {
             info(x, y, panelW, () -> Component.translatable("gui.mediadisplay.animation_static"), C_MUTED);
             return;
         }
-        y = info(x, y, panelW, this::animInfo, C_TEXT) + 6;
-
-        header(x, y, "gui.mediadisplay.anim_speed");
-        y += HEADER_STEP;
-        field(x, y, panelW, "", C_TEXT, 0, null, () -> working.animSpeed,
+        y = info(x, y, panelW, this::animInfo, C_TEXT) + 3;
+        field(x, y, panelW, Component.translatable("gui.mediadisplay.anim_speed").getString(), C_TEXT,
+                font.width(Component.translatable("gui.mediadisplay.anim_speed")) + 4, null, () -> working.animSpeed,
                 v -> working.setAnimSpeed((float) v, AnimClock.gameTicks()), 0.005, 0.1,
                 MediaConfig.MIN_ANIM_SPEED, MediaConfig.MAX_ANIM_SPEED, () -> 1.0, false, "%.2f", "×");
-        y += ROW_STEP + 6;
-
-        header(x, y, "gui.mediadisplay.anim_playback");
-        y += HEADER_STEP;
+        y += ROW_STEP + 2;
         int third = (panelW - 8) / 3;
         addRenderableWidget(new FlatButton(x, y, third, 13,
                 () -> Component.translatable(working.animPaused ? "gui.mediadisplay.anim_resume" : "gui.mediadisplay.anim_pause"),
@@ -384,9 +422,30 @@ public class MediaEditorScreen extends Screen {
         addRenderableWidget(new FlatButton(x + 2 * (third + 4), y, panelW - 2 * (third + 4), 13,
                 () -> Component.translatable(working.animLoop ? "gui.mediadisplay.anim_loop_on" : "gui.mediadisplay.anim_loop_off"),
                 () -> change(() -> working.animLoop = !working.animLoop), () -> working.animLoop));
-        y += 18;
-        y = info(x, y, panelW, this::animState, C_OK_TEXT) + 6;
-        info(x, y, panelW, () -> Component.translatable("gui.mediadisplay.anim_sync"), C_MUTED);
+        y += 16;
+        y = info(x, y, panelW, this::animState, C_OK_TEXT) + 3;
+        if (y + 20 <= panelY + panelH) info(x, y, panelW, () -> Component.translatable("gui.mediadisplay.anim_sync"), C_MUTED);
+    }
+
+    private static final String[] AXIS_NAMES = {"X", "Y", "Z"};
+
+    private static String label(String effect) {
+        return Component.translatable("gui.mediadisplay.fx." + effect).getString();
+    }
+
+    /** Okres efektu w sekundach (prawa kolumna). */
+    private void periodField(int x, int y, int w, DoubleSupplier getter, DoubleConsumer setter, double reset) {
+        field(x, y, w, "", C_MUTED, 0, null, getter, setter, 0.02, 0.5, MediaConfig.MIN_PERIOD, MediaConfig.MAX_PERIOD,
+                () -> reset, false, "%.1f", " s");
+    }
+
+    private void clearEffects() {
+        working.spinSpeed = 0f;
+        working.bobHeight = 0f;
+        working.shakeStrength = 0f;
+        working.swingAngle = 0f;
+        working.pulseAmount = 0f;
+        working.fadeAmount = 0f;
     }
 
     private Component animInfo() {

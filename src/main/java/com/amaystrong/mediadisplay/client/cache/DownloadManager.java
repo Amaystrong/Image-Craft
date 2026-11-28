@@ -351,6 +351,12 @@ public final class DownloadManager {
         }
     }
 
+    /** Zmieniony limit cache (ustawienia) – od razu usuwa najdawniej używane, niepotrzebne teraz pliki. */
+    public static void applyCacheLimit() {
+        ClientCache.enforceLimit(new HashSet<>(PROTECTED));
+        ClientCache.save();
+    }
+
     public static void reset() {
         JOBS.clear();
         FAILURES.clear();

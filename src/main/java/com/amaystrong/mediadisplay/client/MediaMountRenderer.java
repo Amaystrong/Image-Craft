@@ -56,7 +56,9 @@ public class MediaMountRenderer implements BlockEntityRenderer<MediaMountBlockEn
      * @param bothSides wymuś widoczność z obu stron (podgląd)
      */
     public static void drawImage(PoseStack pose, MultiBufferSource buffers, MediaConfig c, float alphaMul, boolean bothSides) {
-        float opacity = c.opacity * alphaMul;
+        boolean fx = c.hasEffects();
+        double t = fx ? MotionEffects.seconds() : 0.0;
+        float opacity = c.opacity * alphaMul * (fx ? MotionEffects.fade(c, t) : 1f);
         if (opacity <= 0f) return;
         ResourceLocation texture = textureFor(c);
 
@@ -67,6 +69,10 @@ public class MediaMountRenderer implements BlockEntityRenderer<MediaMountBlockEn
         Vector3f inset = attachInset(c); // przy ścianie obraz przylega do ściany, na podłodze/suficie – do powierzchni
         pose.translate(inset.x, inset.y, inset.z);
         pose.translate(c.offsetX, c.offsetY, c.offsetZ);
+        if (fx) { // unoszenie w górę świata i drżenie
+            Vector3f shake = MotionEffects.shake(c, t);
+            pose.translate(shake.x, MotionEffects.bob(c, t) + shake.y, shake.z);
+        }
         if (c.basePitch != 0f) {
             pose.mulPose(Axis.XP.rotationDegrees(c.basePitch)); // płasko na podłodze lub suficie
         }
@@ -81,6 +87,20 @@ public class MediaMountRenderer implements BlockEntityRenderer<MediaMountBlockEn
         float x1 = x0 + w;
         float y0 = -c.anchorV() * h;
         float y1 = y0 + h;
+        if (fx) {
+            if (c.swingAngle > 0f) pose.mulPose(Axis.ZP.rotationDegrees(MotionEffects.swing(c, t))); // wahadło wokół punktu zakotwiczenia
+            if (c.pulseAmount > 0f) { // rozmiar rośnie od punktu zakotwiczenia, jak przy skalowaniu
+                float k = MotionEffects.pulse(c, t);
+                pose.scale(k, k, k);
+            }
+            if (c.spinSpeed != 0f) { // obrót ciągły przez środek obrazu
+                float cx = (x0 + x1) * 0.5f, cy = (y0 + y1) * 0.5f;
+                Axis axis = c.spinAxis == MediaConfig.AXIS_X ? Axis.XP : c.spinAxis == MediaConfig.AXIS_Z ? Axis.ZP : Axis.YP;
+                pose.translate(cx, cy, 0f);
+                pose.mulPose(axis.rotationDegrees(MotionEffects.spin(c, t)));
+                pose.translate(-cx, -cy, 0f);
+            }
+        }
 
         PoseStack.Pose last = pose.last();
         Matrix4f m = last.pose();

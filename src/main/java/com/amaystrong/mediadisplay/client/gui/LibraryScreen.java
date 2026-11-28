@@ -193,6 +193,13 @@ public class LibraryScreen extends Screen {
         sideY = top;
         sideH = buttonsY - 4 - top;
 
+        if (parent == null) { // ustawienia cache i pobierania (z edytora niedostępne – edytor musi zostać aktywny)
+            Component settings = Component.translatable("gui.mediadisplay.lib.settings");
+            int sw = font.width(settings) + 10;
+            addRenderableWidget(new FlatButton(winX + 6 + font.width(title) + 10, winY + 3, sw, 12, () -> settings,
+                    () -> minecraft.setScreen(new ClientSettingsScreen(this))));
+        }
+
         // Wyszukiwanie, format, sortowanie.
         int sortW = Math.min(100, Math.max(70, gridW / 4));
         int formatW = Math.min(84, Math.max(60, gridW / 5));

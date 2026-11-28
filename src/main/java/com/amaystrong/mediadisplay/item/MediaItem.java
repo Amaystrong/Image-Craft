@@ -9,9 +9,11 @@ import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
@@ -22,6 +24,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.function.Consumer;
 
 /**
@@ -116,6 +119,7 @@ public class MediaItem extends Item {
             tooltip.add(Component.translatable(c.doubleSided ? "tooltip.mediadisplay.sides.two" : "tooltip.mediadisplay.sides.one")
                     .withStyle(ChatFormatting.GRAY));
             tooltip.add(Component.translatable("tooltip.mediadisplay.opacity", Math.round(c.opacity * 100)).withStyle(ChatFormatting.GRAY));
+            if (c.hasEffects()) tooltip.add(Component.translatable("tooltip.mediadisplay.effects", effectNames(c)).withStyle(ChatFormatting.GRAY));
         }
         tooltip.add(Component.translatable("tooltip.mediadisplay.fullbright").withStyle(ChatFormatting.DARK_GRAY));
     }
@@ -144,6 +148,27 @@ public class MediaItem extends Item {
     @Override
     public boolean shouldCauseReequipAnimation(ItemStack oldStack, ItemStack newStack, boolean slotChanged) {
         return slotChanged && !(newStack.getItem() instanceof MediaItem);
+    }
+
+    private static Component effectNames(MediaConfig c) {
+        MutableComponent out = Component.empty();
+        boolean[] on = {c.spinSpeed != 0f, c.bobHeight > 0f, c.shakeStrength > 0f, c.swingAngle > 0f, c.pulseAmount > 0f, c.fadeAmount > 0f};
+        String[] keys = {"spin", "bob", "shake", "swing", "pulse", "fade"};
+        boolean first = true;
+        for (int i = 0; i < keys.length; i++) {
+            if (!on[i]) continue;
+            if (!first) out.append(", ");
+            out.append(Component.translatable("gui.mediadisplay.fx." + keys[i]));
+            first = false;
+        }
+        return out;
+    }
+
+    /** Powiększony podgląd prawdziwego obrazu (GIF animowany) po najechaniu kursorem. */
+    @Override
+    public Optional<TooltipComponent> getTooltipImage(ItemStack stack) {
+        MediaConfig c = getConfig(stack);
+        return c.hasMedia() ? Optional.of(new MediaTooltip(c.mediaId)) : Optional.empty();
     }
 
     @Override
