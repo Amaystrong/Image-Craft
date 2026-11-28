@@ -6,6 +6,8 @@ import com.amaystrong.mediadisplay.block.MediaMountBlockEntity;
 import com.amaystrong.mediadisplay.block.MountTracker;
 import com.amaystrong.mediadisplay.client.ClientUpload;
 import com.amaystrong.mediadisplay.client.cache.ClientPrefs;
+import com.amaystrong.mediadisplay.client.texture.AnimClock;
+import com.amaystrong.mediadisplay.client.texture.MediaTextureManager;
 import com.amaystrong.mediadisplay.data.MediaConfig;
 import com.amaystrong.mediadisplay.media.ClientCatalog;
 import com.amaystrong.mediadisplay.media.ClientPresets;
@@ -60,6 +62,7 @@ public class MediaEditorScreen extends Screen {
     private static final int C_HEADER = 0xFFB8C2CF;
     private static final int C_ACCENT = 0xFF4CAF50;
     private static final int C_ERROR = StatusLine.C_ERROR;
+    private static final int C_OK_TEXT = 0xFF9BE39E;
     private static final int C_X = 0xFFFF5A5A, C_Y = 0xFF5AD25A, C_Z = 0xFF5A9BFF;
     private static final int ROW_H = 11;
     private static final int ROW_STEP = 13;
@@ -118,6 +121,8 @@ public class MediaEditorScreen extends Screen {
     private String presetName = "";
 
     private final PendingImport pending = new PendingImport();
+    /** Czy zakładka Animacja została zbudowana dla GIF-a (zmiana materiału przebudowuje ją). */
+    private boolean animTabGif;
 
     private int winX, winY, winW, winH;
     private int panelX, panelY, panelW, panelH;
@@ -343,15 +348,61 @@ public class MediaEditorScreen extends Screen {
         info(x, y, panelW, () -> Component.translatable("gui.mediadisplay.edit_range_info", (int) MediaDisplay.EDIT_RANGE), C_MUTED);
     }
 
+    private boolean isGif() {
+        MediaEntry e = ClientCatalog.get(working.mediaId);
+        return e != null && e.format().animated() && e.frames() > 1;
+    }
+
+    /** Kontrolki GIF: prędkość, pauza/wznowienie, od początku, zapętlenie. Faza wg wspólnego czasu gry serwera. */
     private void initAnimation() {
         int x = panelX, y = panelY;
+        animTabGif = isGif();
         header(x, y, "gui.mediadisplay.tab.animation");
         y += HEADER_STEP;
-        info(x, y, panelW, () -> {
-            MediaEntry e = ClientCatalog.get(working.mediaId);
-            if (e != null && e.format().animated()) return Component.translatable("gui.mediadisplay.animation_gif", e.frames());
-            return Component.translatable("gui.mediadisplay.animation_static");
-        }, C_MUTED);
+        if (!animTabGif) {
+            info(x, y, panelW, () -> Component.translatable("gui.mediadisplay.animation_static"), C_MUTED);
+            return;
+        }
+        y = info(x, y, panelW, this::animInfo, C_TEXT) + 6;
+
+        header(x, y, "gui.mediadisplay.anim_speed");
+        y += HEADER_STEP;
+        field(x, y, panelW, "", C_TEXT, 0, null, () -> working.animSpeed,
+                v -> working.setAnimSpeed((float) v, AnimClock.gameTicks()), 0.005, 0.1,
+                MediaConfig.MIN_ANIM_SPEED, MediaConfig.MAX_ANIM_SPEED, () -> 1.0, false, "%.2f", "×");
+        y += ROW_STEP + 6;
+
+        header(x, y, "gui.mediadisplay.anim_playback");
+        y += HEADER_STEP;
+        int third = (panelW - 8) / 3;
+        addRenderableWidget(new FlatButton(x, y, third, 13,
+                () -> Component.translatable(working.animPaused ? "gui.mediadisplay.anim_resume" : "gui.mediadisplay.anim_pause"),
+                () -> change(() -> working.setAnimPaused(!working.animPaused, AnimClock.gameTicks())), () -> working.animPaused));
+        addRenderableWidget(new FlatButton(x + third + 4, y, third, 13, () -> Component.translatable("gui.mediadisplay.anim_restart"),
+                () -> change(() -> working.restartAnim(AnimClock.gameTicks()))));
+        addRenderableWidget(new FlatButton(x + 2 * (third + 4), y, panelW - 2 * (third + 4), 13,
+                () -> Component.translatable(working.animLoop ? "gui.mediadisplay.anim_loop_on" : "gui.mediadisplay.anim_loop_off"),
+                () -> change(() -> working.animLoop = !working.animLoop), () -> working.animLoop));
+        y += 18;
+        y = info(x, y, panelW, this::animState, C_OK_TEXT) + 6;
+        info(x, y, panelW, () -> Component.translatable("gui.mediadisplay.anim_sync"), C_MUTED);
+    }
+
+    private Component animInfo() {
+        MediaEntry e = ClientCatalog.get(working.mediaId);
+        int frames = e == null ? 0 : e.frames();
+        int ms = MediaTextureManager.durationMs(working.mediaId);
+        if (ms <= 0) return Component.translatable("gui.mediadisplay.anim_loading", frames);
+        return Component.translatable("gui.mediadisplay.anim_info", frames, String.format(Locale.ROOT, "%.2f", ms / 1000.0));
+    }
+
+    private Component animState() {
+        if (working.animPaused) return Component.translatable("gui.mediadisplay.anim_state_paused");
+        int ms = MediaTextureManager.durationMs(working.mediaId);
+        if (!working.animLoop && ms > 0 && working.animElapsedMs(AnimClock.gameTicks()) >= ms) {
+            return Component.translatable("gui.mediadisplay.anim_state_ended");
+        }
+        return Component.translatable("gui.mediadisplay.anim_state_playing", String.format(Locale.ROOT, "%.2f", working.animSpeed));
     }
 
     private void initLibrary() {
@@ -656,6 +707,7 @@ public class MediaEditorScreen extends Screen {
     @Override
     public void tick() {
         if (!keepAlive()) return;
+        if (tab == Tab.ANIMATION && animTabGif != isGif() && !anyDragging()) rebuildWidgets(); // np. cofnięcie zmiany materiału
         MediaEntry imported = pending.poll(); // po imporcie materiał od razu wybrany dla tego obrazu
         if (imported != null) selectMedia(imported);
         if (urlBox != null) urlBox.tick();
