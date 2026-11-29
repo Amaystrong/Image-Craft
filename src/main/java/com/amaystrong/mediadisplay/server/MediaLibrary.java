@@ -8,6 +8,7 @@ import com.amaystrong.mediadisplay.media.MediaFormat;
 import com.amaystrong.mediadisplay.media.MediaProbe;
 import com.amaystrong.mediadisplay.network.CatalogSyncPacket;
 import com.amaystrong.mediadisplay.network.ModNetwork;
+import com.amaystrong.mediadisplay.util.MediaFiles;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -230,7 +231,7 @@ public final class MediaLibrary {
         CompletableFuture.runAsync(() -> {
             for (Path p : files) {
                 try {
-                    Files.deleteIfExists(p);
+                    MediaFiles.deleteIfExists(p);
                 } catch (IOException ex) {
                     MediaDisplay.LOGGER.warn("Nie udalo sie usunac {}", p, ex);
                 }
@@ -348,6 +349,7 @@ public final class MediaLibrary {
     private static void writeAtomic(Path target, byte[] data) throws IOException {
         Path tmp = target.resolveSibling(target.getFileName() + ".tmp");
         Files.write(tmp, data);
+        MediaFiles.prepareReplace(target);
         try {
             Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException e) {

@@ -26,7 +26,7 @@ Gotowy plik: `build/libs/mediadisplay-<wersja>.jar`. Każdy push buduje jar w Gi
 | 6. Multiplayer | Blokady, autozapis, synchronizacja, kontrola serwerowa | gotowe |
 | 7. Biblioteka | Kopiowanie, tooltip, import OP, zaznaczanie, usuwanie | gotowe |
 | 8. GIF i testy | Synchronizacja czasu, optymalizacja, testy łącza | gotowe (testy w grze) |
-| 9. Dodatki | Import wielu plików (0.8.1); miniatura i podgląd w ekwipunku, ustawienia w grze, efekty ruchu (0.9.0); podgląd w prawdziwym świecie, ALT, woda (0.9.1); własna skala okien, kamera podążająca za obrazem (0.9.2); kotwica przy krawędziach bloku, zasięg 100 (0.9.3); większy podgląd, nieruchome tło, tył lustrzany (0.9.4); obrót co 15° z SHIFT (0.9.5); podgląd obrazów na suficie, widok przez zasłaniające bloki (0.9.6); pełne teksty w ustawieniach (0.9.7); „Kopiuj ścieżkę” w bibliotece (0.9.8). Filmy odłożone | w toku |
+| 9. Dodatki | Import wielu plików (0.8.1); miniatura i podgląd w ekwipunku, ustawienia w grze, efekty ruchu (0.9.0); podgląd w prawdziwym świecie, ALT, woda (0.9.1); własna skala okien, kamera podążająca za obrazem (0.9.2); kotwica przy krawędziach bloku, zasięg 100 (0.9.3); większy podgląd, nieruchome tło, tył lustrzany (0.9.4); obrót co 15° z SHIFT (0.9.5); podgląd obrazów na suficie, widok przez zasłaniające bloki (0.9.6); pełne teksty w ustawieniach (0.9.7); „Kopiuj ścieżkę” w bibliotece (0.9.8); „Kopiuj link dla BBS” (0.9.9). Filmy odłożone | w toku |
 
 ## Stawianie
 
@@ -105,6 +105,15 @@ to plik z cache (`mediadisplay/cache/images|gifs/<SHA-256>.<rozszerzenie>`), w �
 świata (`mediadisplay/files`). Niepobrany plik jest najpierw pobierany, a ścieżka trafia do schowka po pobraniu.
 Skopiowany plik nie jest usuwany automatycznie przy limicie cache; znika przy ręcznym czyszczeniu cache albo gdy
 materiał zostanie usunięty z biblioteki serwera. Ścieżka działa tylko na tym komputerze.
+
+Gdy wczytany jest mod BBS (McHorse), w tym samym menu jest też *Kopiuj link dla BBS*. BBS nie przyjmuje ścieżek
+z dysku, tylko linki `assets:…` względem `config/bbs/assets`, więc MediaDisplay tworzy tam link twardy
+`textures/mediadisplay/<nazwa>_<8 znaków SHA-256>.png` do tego samego pliku (bez kopii i bez zajmowania miejsca,
+bez uprawnień administratora) i kopiuje do schowka `assets:textures/mediadisplay/…`. Rozszerzenie jest zawsze
+`.png`, bo przeglądarka plików BBS pokazuje tylko takie pliki; BBS rozpoznaje format po zawartości (JPG działa,
+z GIF-a widać pierwszą klatkę). Plik jest tylko do odczytu, żeby edytor tekstur BBS nie nadpisał danych MediaDisplay
+(MediaDisplay sam zdejmuje ten atrybut, gdy usuwa swój plik). Wyczyszczenie cache nie psuje obrazu w BBS. Bez BBS
+wpisu nie ma i nic nie powstaje w `config/bbs`.
 
 - *Do ręki* – podmienia obraz w trzymanym Media Item (każdy gracz); z edytora *Użyj w obrazie*.
 - *Do ekwipunku* – nowe Media Itemy (tryb kreatywny albo OP).

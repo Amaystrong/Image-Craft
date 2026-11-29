@@ -212,5 +212,9 @@
   "gui.mediadisplay.menu.copy_path": "Kopiuj ścieżkę",
   "message.mediadisplay.path_copied": "Skopiowano ścieżkę pliku „%s” do schowka.",
   "message.mediadisplay.path_downloading": "Pobieranie „%s”… ścieżka trafi do schowka po pobraniu.",
-  "message.mediadisplay.path_failed": "Nie udało się pobrać „%s” – ścieżka nie została skopiowana."
+  "message.mediadisplay.path_failed": "Nie udało się pobrać „%s” – ścieżka nie została skopiowana.",
+  "gui.mediadisplay.menu.copy_bbs": "Kopiuj link dla BBS",
+  "message.mediadisplay.bbs_copied": "Skopiowano link BBS do „%s”. Wklej go w BBS.",
+  "message.mediadisplay.bbs_downloading": "Pobieranie „%s”… link BBS trafi do schowka po pobraniu.",
+  "message.mediadisplay.bbs_failed": "Nie udało się utworzyć linku dla BBS do „%s” (szczegóły w logu)."
 }

@@ -12,6 +12,7 @@ import com.amaystrong.mediadisplay.network.FileChunkPacket;
 import com.amaystrong.mediadisplay.network.ModNetwork;
 import com.amaystrong.mediadisplay.network.RequestChunkPacket;
 import com.amaystrong.mediadisplay.server.ServerTransfer;
+import com.amaystrong.mediadisplay.util.MediaFiles;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ReceivingLevelScreen;
 import net.minecraft.client.multiplayer.PlayerInfo;
@@ -308,7 +309,9 @@ public final class DownloadManager {
                     Files.deleteIfExists(part); // uszkodzony – pobierzemy ponownie
                     return false;
                 }
-                Files.move(part, ClientCache.fileFor(id, j.entry.format()), StandardCopyOption.REPLACE_EXISTING);
+                Path target = ClientCache.fileFor(id, j.entry.format());
+                MediaFiles.prepareReplace(target);
+                Files.move(part, target, StandardCopyOption.REPLACE_EXISTING);
                 return true;
             } catch (IOException e) {
                 return false;
