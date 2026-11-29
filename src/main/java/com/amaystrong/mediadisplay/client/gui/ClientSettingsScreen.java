@@ -7,9 +7,11 @@ import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraftforge.common.ForgeConfigSpec;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -48,8 +50,8 @@ public class ClientSettingsScreen extends Screen {
     @Override
     protected void init() {
         UiScale.apply(this);
-        winW = Math.min(width - 12, 320);
-        winH = Math.min(height - 10, 22 + ROW * 8 + 36);
+        winW = Math.min(width - 12, 400);
+        winH = Math.min(height - 10, 22 + ROW * 8 + 48); // pod wierszami miejsce na 3 linie opisu
         winX = (width - winW) / 2;
         winY = (height - winH) / 2;
         int bx = winX + winW - 8 - BUTTON_W;
@@ -194,6 +196,16 @@ public class ClientSettingsScreen extends Screen {
         return false;
     }
 
+    /** Druga linia etykiety, gdy tekst nie mieści się w dwóch: przycięta z „…”. */
+    private FormattedCharSequence ellipsis(FormattedCharSequence line, int maxW) {
+        StringBuilder sb = new StringBuilder();
+        line.accept((index, style, codePoint) -> {
+            sb.appendCodePoint(codePoint);
+            return true;
+        });
+        return Component.literal(font.plainSubstrByWidth(sb.toString(), maxW - font.width("…")) + "…").getVisualOrderText();
+    }
+
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         refreshStats(false);
@@ -212,13 +224,23 @@ public class ClientSettingsScreen extends Screen {
         String[] labels = {"cache_limit", "auto_download", "download_hud", "gif_memory", "ui_scale", "clear_label"};
         int labelW = winW - 24 - BUTTON_W;
         for (String key : labels) {
-            String s = font.plainSubstrByWidth(Component.translatable("gui.mediadisplay.settings." + key).getString(), labelW);
-            g.drawString(font, s, x, y + 3, C_HEADER, false);
+            // Długa etykieta zawija się na dwie linie obok przycisku; nic nie wychodzi poza okno.
+            List<FormattedCharSequence> lines = font.split(Component.translatable("gui.mediadisplay.settings." + key), labelW);
+            if (lines.size() <= 1) {
+                if (!lines.isEmpty()) g.drawString(font, lines.get(0), x, y + 3, C_HEADER, false);
+            } else {
+                g.drawString(font, lines.get(0), x, y - 2, C_HEADER, false);
+                g.drawString(font, lines.size() > 2 ? ellipsis(lines.get(1), labelW) : lines.get(1), x, y + 7, C_HEADER, false);
+            }
             y += ROW;
         }
         Component info = notice != null ? notice : Component.translatable("gui.mediadisplay.settings.clear_info");
-        String line = font.plainSubstrByWidth(info.getString(), winW - 16);
-        g.drawString(font, line, x, y + 2, C_MUTED, false);
+        int infoBottom = winY + winH - 26; // nad przyciskiem „Gotowe”
+        for (FormattedCharSequence line : font.split(info, winW - 16)) {
+            if (y + 2 + 9 > infoBottom) break;
+            g.drawString(font, line, x, y + 2, C_MUTED, false);
+            y += 10;
+        }
 
         super.render(g, mouseX, mouseY, partialTick);
     }
