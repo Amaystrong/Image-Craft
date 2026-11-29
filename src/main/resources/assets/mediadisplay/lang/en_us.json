@@ -212,5 +212,9 @@
   "gui.mediadisplay.menu.copy_path": "Copy path",
   "message.mediadisplay.path_copied": "Copied the file path of “%s” to the clipboard.",
   "message.mediadisplay.path_downloading": "Downloading “%s”… the path will be copied when it finishes.",
-  "message.mediadisplay.path_failed": "Could not download “%s” – the path was not copied."
+  "message.mediadisplay.path_failed": "Could not download “%s” – the path was not copied.",
+  "gui.mediadisplay.menu.copy_bbs": "Copy link for BBS",
+  "message.mediadisplay.bbs_copied": "Copied the BBS link to “%s”. Paste it in BBS.",
+  "message.mediadisplay.bbs_downloading": "Downloading “%s”… the BBS link will be copied when it finishes.",
+  "message.mediadisplay.bbs_failed": "Could not create a BBS link to “%s” (see the log)."
 }

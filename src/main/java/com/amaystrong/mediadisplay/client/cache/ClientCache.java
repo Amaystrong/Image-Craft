@@ -5,6 +5,7 @@ import com.amaystrong.mediadisplay.MediaDisplayConfig;
 import com.amaystrong.mediadisplay.media.MediaEntry;
 import com.amaystrong.mediadisplay.media.MediaFormat;
 import com.amaystrong.mediadisplay.server.MediaLibrary;
+import com.amaystrong.mediadisplay.util.MediaFiles;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -216,10 +217,7 @@ public final class ClientCache {
             } catch (IllegalArgumentException ex) {
                 fmt = MediaFormat.PNG;
             }
-            try {
-                Files.deleteIfExists(fileFor(en.getKey(), fmt));
-            } catch (IOException ignored) {
-            }
+            MediaFiles.deleteQuietly(fileFor(en.getKey(), fmt));
             total -= en.getValue().size;
             INDEX.remove(en.getKey());
             dirty = true;
@@ -289,10 +287,7 @@ public final class ClientCache {
     }
 
     private static void deleteQuietly(Path p) {
-        try {
-            Files.deleteIfExists(p);
-        } catch (IOException ignored) {
-        }
+        MediaFiles.deleteQuietly(p);
     }
 
     /** Ręczne czyszczenie cache (nie usuwa niczego z serwera). */
@@ -301,12 +296,7 @@ public final class ClientCache {
         for (String name : new String[]{"images", "gifs", "thumbnails", "downloads"}) {
             Path d = dir(name);
             try (var stream = Files.list(d)) {
-                stream.forEach(p -> {
-                    try {
-                        Files.deleteIfExists(p);
-                    } catch (IOException ignored) {
-                    }
-                });
+                stream.forEach(MediaFiles::deleteQuietly);
             } catch (IOException ignored) {
             }
         }

@@ -22,7 +22,11 @@ public final class ContextMenu {
 
     /** Menu dla materiału z biblioteki (miniatura w edytorze albo w oknie biblioteki). */
     public static ContextMenu forMedia(MediaEntry e) {
-        return new ContextMenu().add(Component.translatable("gui.mediadisplay.menu.copy_path"), () -> MediaPathCopy.copy(e));
+        ContextMenu menu = new ContextMenu().add(Component.translatable("gui.mediadisplay.menu.copy_path"), () -> MediaPathCopy.copyPath(e));
+        if (MediaPathCopy.bbsAvailable()) {
+            menu.add(Component.translatable("gui.mediadisplay.menu.copy_bbs"), () -> MediaPathCopy.copyBbsLink(e));
+        }
+        return menu;
     }
 
     public ContextMenu add(Component label, Runnable action) {
