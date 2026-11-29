@@ -3,6 +3,7 @@ package com.amaystrong.mediadisplay.client;
 import com.amaystrong.mediadisplay.MediaDisplay;
 import com.amaystrong.mediadisplay.block.MediaMountBlockEntity;
 import com.amaystrong.mediadisplay.block.MountTracker;
+import com.amaystrong.mediadisplay.client.gui.MediaEditorScreen;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Camera;
@@ -21,6 +22,7 @@ import java.util.List;
 /**
  * Obrysy bloków mocujących – widoczne tylko dla gracza trzymającego Media Item.
  * Standardowy: błękitny, wskazany: biały, edytowany (zablokowany): pomarańczowo-złoty z kłódką.
+ * W otwartym edytorze wszystkie są dużo słabsze.
  */
 public final class MountOutlineRenderer {
     private static final float[] STANDARD = {0.35f, 0.80f, 1.00f};
@@ -28,12 +30,24 @@ public final class MountOutlineRenderer {
     private static final float[] LOCKED = {1.00f, 0.72f, 0.20f};
     private static final ResourceLocation PADLOCK = MediaDisplay.id("textures/misc/padlock.png");
     private static final float FILL_ALPHA = 0.15f;
+    /** W otwartym edytorze obrysy i wypełnienie są dużo słabsze, żeby nie zasłaniały obrazu w podglądzie. */
+    private static final float EDITOR_FILL_ALPHA = 0.035f;
+    static final float EDITOR_LINE_ALPHA = 0.3f;
 
     private MountOutlineRenderer() {}
 
+    /** Obrysy są rysowane (gracz trzyma Media Item). */
+    static boolean active(Minecraft mc) {
+        return mc.level != null && ClientForgeEvents.holdingMediaItem(mc.player);
+    }
+
     public static void render(PoseStack pose, Camera camera, float partialTick) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null || !ClientForgeEvents.holdingMediaItem(mc.player)) return;
+        if (!active(mc)) return;
+        MediaEditorScreen editor = MediaEditorScreen.current();
+        boolean editing = editor != null && mc.screen == editor;
+        float fillAlpha = editing ? EDITOR_FILL_ALPHA : FILL_ALPHA;
+        float lineAlpha = editing ? EDITOR_LINE_ALPHA : 1.0f;
 
         List<MediaMountBlockEntity> mounts = MountTracker.snapshot();
         if (mounts.isEmpty()) return;
@@ -52,7 +66,7 @@ public final class MountOutlineRenderer {
             float[] c = colorFor(be, target);
             AABB box = new AABB(be.getBlockPos()).deflate(0.004);
             LevelRenderer.addChainedFilledBoxVertices(pose, fill, box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ,
-                    c[0], c[1], c[2], FILL_ALPHA);
+                    c[0], c[1], c[2], fillAlpha);
         }
         buffers.endBatch(RenderType.debugFilledBox());
 
@@ -61,7 +75,7 @@ public final class MountOutlineRenderer {
             if (be.getLevel() != mc.level || Vec3.atCenterOf(be.getBlockPos()).distanceToSqr(cam) > maxSq) continue;
             float[] c = colorFor(be, target);
             AABB box = new AABB(be.getBlockPos()).deflate(0.002);
-            LevelRenderer.renderLineBox(pose, lines, box, c[0], c[1], c[2], 1.0f);
+            LevelRenderer.renderLineBox(pose, lines, box, c[0], c[1], c[2], lineAlpha);
         }
         buffers.endBatch(RenderType.lines());
 

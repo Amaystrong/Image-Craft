@@ -72,9 +72,35 @@ public final class EditorMath {
             return new Matrix3f().rotateX(c.basePitch * Mth.DEG_TO_RAD);
         }
 
-        /** Połowa długości rysowanej osi. */
+        /** Połowa długości rysowanej osi (wyróżnionej – po najechaniu na pole). */
         public float halfLength(MediaConfig c) {
             return Math.max(c.scaleX, c.scaleY) * 0.5f + 1.5f;
+        }
+
+        /** 0 – X (czerwona), 1 – Y (zielona), 2 – Z (niebieska). */
+        public int slot() {
+            return switch (this) {
+                case OFFSET_X, ROT_X, SCALE_X -> 0;
+                case OFFSET_Y, ROT_Y, SCALE_Y -> 1;
+                case OFFSET_Z, ROT_Z -> 2;
+            };
+        }
+
+        /** Osie widoczne cały czas (krótkie, przygaszone): X, Y, Z położenia. */
+        public static final AxisKind[] IDLE = {OFFSET_X, OFFSET_Y, OFFSET_Z};
+
+        /** Połowa długości osi widocznej cały czas. */
+        public static float idleHalfLength(MediaConfig c) {
+            return OFFSET_X.halfLength(c) * 0.4f;
+        }
+
+        /** Kolor wyróżnionej osi: jaśniejszy (bliżej bieli). */
+        public int highlight() {
+            int r = (color >> 16) & 0xFF, g = (color >> 8) & 0xFF, b = color & 0xFF;
+            r += (255 - r) * 2 / 5;
+            g += (255 - g) * 2 / 5;
+            b += (255 - b) * 2 / 5;
+            return 0xFF000000 | r << 16 | g << 8 | b;
         }
     }
 }
