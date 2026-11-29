@@ -197,13 +197,13 @@ public class ClientSettingsScreen extends Screen {
     }
 
     /** Druga linia etykiety, gdy tekst nie mieści się w dwóch: przycięta z „…”. */
-    private String ellipsis(FormattedCharSequence line, int maxW) {
+    private FormattedCharSequence ellipsis(FormattedCharSequence line, int maxW) {
         StringBuilder sb = new StringBuilder();
         line.accept((index, style, codePoint) -> {
             sb.appendCodePoint(codePoint);
             return true;
         });
-        return font.plainSubstrByWidth(sb.toString(), maxW - font.width("…")) + "…";
+        return Component.literal(font.plainSubstrByWidth(sb.toString(), maxW - font.width("…")) + "…").getVisualOrderText();
     }
 
     @Override
