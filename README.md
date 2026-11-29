@@ -26,7 +26,7 @@ Gotowy plik: `build/libs/mediadisplay-<wersja>.jar`. Każdy push buduje jar w Gi
 | 6. Multiplayer | Blokady, autozapis, synchronizacja, kontrola serwerowa | gotowe |
 | 7. Biblioteka | Kopiowanie, tooltip, import OP, zaznaczanie, usuwanie | gotowe |
 | 8. GIF i testy | Synchronizacja czasu, optymalizacja, testy łącza | gotowe (testy w grze) |
-| 9. Dodatki | Import wielu plików (0.8.1); miniatura i podgląd w ekwipunku, ustawienia w grze, efekty ruchu (0.9.0); podgląd w prawdziwym świecie, ALT, woda (0.9.1); własna skala okien, kamera podążająca za obrazem (0.9.2); kotwica przy krawędziach bloku, zasięg 100 (0.9.3); większy podgląd, nieruchome tło, tył lustrzany (0.9.4); obrót co 15° z SHIFT (0.9.5). Filmy odłożone | w toku |
+| 9. Dodatki | Import wielu plików (0.8.1); miniatura i podgląd w ekwipunku, ustawienia w grze, efekty ruchu (0.9.0); podgląd w prawdziwym świecie, ALT, woda (0.9.1); własna skala okien, kamera podążająca za obrazem (0.9.2); kotwica przy krawędziach bloku, zasięg 100 (0.9.3); większy podgląd, nieruchome tło, tył lustrzany (0.9.4); obrót co 15° z SHIFT (0.9.5); podgląd obrazów na suficie, widok przez zasłaniające bloki (0.9.6). Filmy odłożone | w toku |
 
 ## Stawianie
 
@@ -47,6 +47,9 @@ pomarańczowy obrys z kłódką). Podgląd po lewej, zakładki po prawej. Widok 
 prawdziwy świat: kamera gry odczepia się od postaci, startuje na wprost obrazu i krąży wokół niego (LPM – obrót,
 kółko – przybliżenie, MMB – znów na wprost; przechodzi przez bloki). Kamera podąża za obrazem przy przesuwaniu, skalowaniu
 i obrotach (także przy szybkim przeciąganiu obraz nie wychodzi poza podgląd), a własna postać nie zasłania widoku.
+Obraz jest na środku okienka także na suficie i na podłodze (kamera przesuwa się równolegle do ekranu, zamiast się
+obracać). Gdy między kamerą a obrazem są bloki (np. podłoga pod obrazem na suficie przy oddalaniu), w podglądzie
+są wycinane – widać obraz zamiast czarnego ekranu.
 Dookoła okna edytora widać nieruchomy widok postaci z chwili otwarcia – świat w tle nie jeździ razem z kamerą podglądu.
 Okno edytora ma do 620×340 pikseli GUI; panel ustawień ma stałą szerokość, resztę zajmuje podgląd. W świecie widać też obrys obrazu, punkt zakotwiczenia i edytowaną
 oś; tył jednostronnego obrazu jest w trakcie edycji półprzezroczysty. Zakładka *Widoczność*: jedna albo dwie strony,
