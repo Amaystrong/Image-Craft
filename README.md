@@ -26,7 +26,7 @@ Gotowy plik: `build/libs/mediadisplay-<wersja>.jar`. Każdy push buduje jar w Gi
 | 6. Multiplayer | Blokady, autozapis, synchronizacja, kontrola serwerowa | gotowe |
 | 7. Biblioteka | Kopiowanie, tooltip, import OP, zaznaczanie, usuwanie | gotowe |
 | 8. GIF i testy | Synchronizacja czasu, optymalizacja, testy łącza | gotowe (testy w grze) |
-| 9. Dodatki | Import wielu plików (0.8.1); miniatura i podgląd w ekwipunku, ustawienia w grze, efekty ruchu (0.9.0); podgląd w prawdziwym świecie, ALT, woda (0.9.1); własna skala okien, kamera podążająca za obrazem (0.9.2); kotwica przy krawędziach bloku, zasięg 100 (0.9.3); większy podgląd, nieruchome tło, tył lustrzany (0.9.4); obrót co 15° z SHIFT (0.9.5); podgląd obrazów na suficie, widok przez zasłaniające bloki (0.9.6); pełne teksty w ustawieniach (0.9.7). Filmy odłożone | w toku |
+| 9. Dodatki | Import wielu plików (0.8.1); miniatura i podgląd w ekwipunku, ustawienia w grze, efekty ruchu (0.9.0); podgląd w prawdziwym świecie, ALT, woda (0.9.1); własna skala okien, kamera podążająca za obrazem (0.9.2); kotwica przy krawędziach bloku, zasięg 100 (0.9.3); większy podgląd, nieruchome tło, tył lustrzany (0.9.4); obrót co 15° z SHIFT (0.9.5); podgląd obrazów na suficie, widok przez zasłaniające bloki (0.9.6); pełne teksty w ustawieniach (0.9.7); „Kopiuj ścieżkę” w bibliotece (0.9.8). Filmy odłożone | w toku |
 
 ## Stawianie
 
@@ -98,6 +98,13 @@ podgląd po najechaniu (nazwa, format, rozdzielczość, rozmiar, autor importu, 
 sortowanie, widoki: Wszystkie, Ulubione, Ostatnie, Presety, Foldery. Ulubione i ostatnio używane są osobiste (dla
 tego serwera), foldery wspólne. CTRL+klik – wybór/odznaczenie, SHIFT+klik – zakres, CTRL+A – wszystko,
 dwuklik – użyj.
+
+PPM na miniaturze (w oknie biblioteki i w zakładce *Biblioteka* edytora) → *Kopiuj ścieżkę*: do schowka trafia
+bezwzględna ścieżka pliku, którego używa MediaDisplay, np. dla innego moda. Plik nie jest kopiowany – na serwerze
+to plik z cache (`mediadisplay/cache/images|gifs/<SHA-256>.<rozszerzenie>`), w świecie jednoosobowym z folderu
+świata (`mediadisplay/files`). Niepobrany plik jest najpierw pobierany, a ścieżka trafia do schowka po pobraniu.
+Skopiowany plik nie jest usuwany automatycznie przy limicie cache; znika przy ręcznym czyszczeniu cache albo gdy
+materiał zostanie usunięty z biblioteki serwera. Ścieżka działa tylko na tym komputerze.
 
 - *Do ręki* – podmienia obraz w trzymanym Media Item (każdy gracz); z edytora *Użyj w obrazie*.
 - *Do ekwipunku* – nowe Media Itemy (tryb kreatywny albo OP).

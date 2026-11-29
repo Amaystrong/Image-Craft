@@ -150,7 +150,7 @@
   "gui.mediadisplay.lib.folder_hint": "pusty = bez folderu",
   "gui.mediadisplay.lib.ok": "OK",
   "gui.mediadisplay.lib.cancel": "Anuluj",
-  "gui.mediadisplay.lib.footer": "Zaznaczone: %s | CTRL: wybór · SHIFT: zakres · 2× klik: użyj",
+  "gui.mediadisplay.lib.footer": "Zaznaczone: %s | CTRL: wybór · SHIFT: zakres · 2× klik: użyj · PPM: menu",
   "gui.mediadisplay.lib.count": "%s poz.",
   "gui.mediadisplay.lib.no_results": "Brak wyników",
   "gui.mediadisplay.lib.empty_favorites": "Brak ulubionych – zaznacz i kliknij ★ Ulubione",
@@ -208,5 +208,9 @@
   "gui.mediadisplay.fx.swing": "Kołysanie",
   "gui.mediadisplay.fx.pulse": "Pulsowanie",
   "gui.mediadisplay.fx.fade": "Miganie",
-  "gui.mediadisplay.fx.gif": "Odtwarzanie GIF-a"
+  "gui.mediadisplay.fx.gif": "Odtwarzanie GIF-a",
+  "gui.mediadisplay.menu.copy_path": "Kopiuj ścieżkę",
+  "message.mediadisplay.path_copied": "Skopiowano ścieżkę pliku „%s” do schowka.",
+  "message.mediadisplay.path_downloading": "Pobieranie „%s”… ścieżka trafi do schowka po pobraniu.",
+  "message.mediadisplay.path_failed": "Nie udało się pobrać „%s” – ścieżka nie została skopiowana."
 }
