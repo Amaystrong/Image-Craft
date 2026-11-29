@@ -26,7 +26,7 @@ Gotowy plik: `build/libs/mediadisplay-<wersja>.jar`. Każdy push buduje jar w Gi
 | 6. Multiplayer | Blokady, autozapis, synchronizacja, kontrola serwerowa | gotowe |
 | 7. Biblioteka | Kopiowanie, tooltip, import OP, zaznaczanie, usuwanie | gotowe |
 | 8. GIF i testy | Synchronizacja czasu, optymalizacja, testy łącza | gotowe (testy w grze) |
-| 9. Dodatki | Import wielu plików (0.8.1); miniatura i podgląd w ekwipunku, ustawienia w grze, efekty ruchu (0.9.0); podgląd w prawdziwym świecie, ALT, woda (0.9.1); własna skala okien, kamera podążająca za obrazem (0.9.2). Filmy odłożone | w toku |
+| 9. Dodatki | Import wielu plików (0.8.1); miniatura i podgląd w ekwipunku, ustawienia w grze, efekty ruchu (0.9.0); podgląd w prawdziwym świecie, ALT, woda (0.9.1); własna skala okien, kamera podążająca za obrazem (0.9.2); kotwica przy krawędziach bloku, zasięg 100 (0.9.3). Filmy odłożone | w toku |
 
 ## Stawianie
 
@@ -45,11 +45,12 @@ do środka nie wpływa, tak jak w grze bez modów.
 PPM z Media Item na obrazie otwiera edytor (serwer przyznaje blokadę jednemu graczowi na obraz; inni widzą
 pomarańczowy obrys z kłódką). Podgląd po lewej, zakładki po prawej. Widok *Świat* (domyślny) to okienko na
 prawdziwy świat: kamera gry odczepia się od postaci, startuje na wprost obrazu i krąży wokół niego (LPM – obrót,
-kółko – przybliżenie, MMB – znów na wprost). Kamera płynnie podąża za obrazem przy przesuwaniu, skalowaniu
+kółko – przybliżenie, MMB – znów na wprost; przechodzi przez bloki). Kamera płynnie podąża za obrazem przy przesuwaniu, skalowaniu
 i obrotach, a własna postać nie zasłania widoku. W świecie widać też obrys obrazu, punkt zakotwiczenia i edytowaną
 oś; tył jednostronnego obrazu jest w trakcie edycji półprzezroczysty.
 Widok *Schemat* to dawny podgląd 3D na ciemnym tle (siatka, osie, blok podłoża). Krycie jest w zakładce
-*Transformacja*. Zmiana punktu zakotwiczenia przesuwa obraz: wybrany punkt obrazu trafia w miejsce bloku. Pola liczbowe: przeciąganie LPM w lewo/prawo (ALT 0,1×, SHIFT 10×), strzałki ‹ ›, dwuklik –
+*Transformacja*. Punkt zakotwiczenia: wybrany punkt obrazu trafia w ten sam punkt bloku (lewa kotwica – przy
+lewej krawędzi bloku, prawa – przy prawej, górna – przy górnej); obraz 1×1 przy każdej kotwicy pokrywa blok. Pola liczbowe: przeciąganie LPM w lewo/prawo (ALT 0,1×, SHIFT 10×), strzałki ‹ ›, dwuklik –
 wpis, MMB – reset, ESC w trakcie przeciągania – anulowanie. CTRL+Z / CTRL+SHIFT+Z – 10 operacji, historia znika po
 zamknięciu. CTRL+V – link, pliki albo obraz ze schowka (tylko OP). Autozapis do 20 razy na sekundę.
 
@@ -72,7 +73,7 @@ CTRL+Z. Widok *Schemat* w edytorze pokazuje obraz bez efektów (łatwiej ustawi�
 ## Ekwipunek i ustawienia
 
 Ikona Media Item w ekwipunku i na pasku pokazuje miniaturę przypisanego obrazu; po najechaniu kursorem dymek ma
-powiększony podgląd (GIF animowany) i nazwę pliku.
+powiększony podgląd (GIF animowany) i nazwę pliku (przyciętą do szerokości obrazu).
 
 Ustawienia klienta: przycisk *Ustawienia* w bibliotece (otwartej SHIFT+PPM) albo *Konfiguracja* przy MediaDisplay na
 liście modów. Zajęte miejsce i liczba plików w cache, limit cache (512 MB, 1, 2, 5, 10 GB, bez limitu; domyślnie

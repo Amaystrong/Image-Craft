@@ -13,15 +13,18 @@ import net.minecraft.resources.ResourceLocation;
 
 /**
  * Powiększony podgląd w dymku Media Item: pełny obraz (GIF animowany), dopóki się wczytuje – miniatura,
- * a gdy pliku jeszcze nie ma – informacja o pobieraniu.
+ * a gdy pliku jeszcze nie ma – informacja o pobieraniu. Pod obrazem nazwa pliku, przycięta do szerokości obrazu.
  */
 public class MediaTooltipRenderer implements ClientTooltipComponent {
     private static final int MAX_W = 128;
     private static final int MAX_H = 96;
 
+    private static final int NAME_H = 10;
+
     private final String mediaId;
     private final int w;
     private final int h;
+    private final String name;
 
     public MediaTooltipRenderer(MediaTooltip data) {
         this.mediaId = data.mediaId();
@@ -35,11 +38,19 @@ public class MediaTooltipRenderer implements ClientTooltipComponent {
         }
         this.w = Math.max(16, width);
         this.h = Math.max(16, height);
+        this.name = e != null ? e.name() : "";
     }
 
     @Override
     public int getHeight() {
-        return h + 4;
+        return h + 4 + (name.isEmpty() ? 0 : NAME_H);
+    }
+
+    /** Tekst nie wychodzi poza obraz: za długa nazwa kończy się „…”. */
+    private static String fit(Font font, String text, int width) {
+        if (font.width(text) <= width) return text;
+        String dots = "…";
+        return font.plainSubstrByWidth(text, Math.max(0, width - font.width(dots))) + dots;
     }
 
     @Override
@@ -50,6 +61,7 @@ public class MediaTooltipRenderer implements ClientTooltipComponent {
     @Override
     public void renderImage(Font font, int x, int y, GuiGraphics g) {
         int top = y + 2;
+        if (!name.isEmpty()) g.drawString(font, fit(font, name, w), x, top + h + 3, 0xFFAAAAAA, true);
         g.fill(x - 1, top - 1, x + w + 1, top + h + 1, 0xFF2E3440);
         g.fill(x, top, x + w, top + h, 0xFF0E1014);
         ResourceLocation tex = MediaTextureManager.preview(mediaId);

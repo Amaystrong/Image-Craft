@@ -1,8 +1,6 @@
 package com.amaystrong.mediadisplay.item;
 
 import com.amaystrong.mediadisplay.data.MediaConfig;
-import com.amaystrong.mediadisplay.media.ClientCatalog;
-import com.amaystrong.mediadisplay.media.MediaEntry;
 import com.amaystrong.mediadisplay.server.MediaLibrary;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
@@ -95,14 +93,10 @@ public class MediaItem extends Item {
 
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
-        // Dymek: sam obraz (MediaTooltip) i nazwa pliku – bez listy ustawień.
-        MediaConfig c = getConfig(stack);
-        if (!c.hasMedia()) {
+        // Dymek: obraz z nazwą pliku pod spodem (MediaTooltip, nazwa przycięta do szerokości obrazu) – bez listy ustawień.
+        if (!getConfig(stack).hasMedia()) {
             tooltip.add(Component.translatable("tooltip.mediadisplay.empty").withStyle(ChatFormatting.GRAY));
-            return;
         }
-        MediaEntry entry = ClientCatalog.get(c.mediaId);
-        if (entry != null) tooltip.add(Component.literal(entry.name()).withStyle(ChatFormatting.GRAY));
     }
 
     // --- Brak efektów i brak niszczenia zwykłych bloków ---

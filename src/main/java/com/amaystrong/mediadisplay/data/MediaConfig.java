@@ -17,6 +17,8 @@ public final class MediaConfig {
     private static final int VERSION = 2;
 
     /** Sposób postawienia (wyznaczany przy stawianiu, nie przez edycję). */
+    /** Domyślny zasięg rysowania nowych obrazów (bloki). */
+    public static final int DEFAULT_RENDER_RANGE = 100;
     public static final int ATTACH_AIR = 0, ATTACH_FLOOR = 1, ATTACH_WALL = 2, ATTACH_CEILING = 3;
     /** Kotwica „góra-środek” – domyślna dla starszych obrazów zawieszonych pionowo pod sufitem. */
     public static final int ANCHOR_TOP_CENTER = 1;
@@ -55,7 +57,7 @@ public final class MediaConfig {
     public float opacity = 1f;
     public boolean doubleSided = true;
     /** 1..256 bloków */
-    public int renderRange = 64;
+    public int renderRange = DEFAULT_RENDER_RANGE;
 
     // --- Animacja GIF: wszyscy liczą fazę z tego samego czasu gry serwera ---
     public static final float MIN_ANIM_SPEED = 0.1f, MAX_ANIM_SPEED = 4f;
@@ -328,7 +330,7 @@ public final class MediaConfig {
         opacity = t.contains("opacity") ? t.getFloat("opacity") : 1f;
         // Wersja 1 miała domyślnie jedną stronę i nie dało się tego zmienić – przechodzimy na dwie.
         doubleSided = !t.contains("double") || t.getInt("v") < 2 || t.getBoolean("double");
-        renderRange = t.contains("range") ? t.getInt("range") : 64;
+        renderRange = t.contains("range") ? t.getInt("range") : DEFAULT_RENDER_RANGE;
         animSpeed = t.contains("aspeed") ? t.getFloat("aspeed") : 1f;
         animLoop = !t.contains("aloop") || t.getBoolean("aloop");
         animPaused = t.getBoolean("apause");
