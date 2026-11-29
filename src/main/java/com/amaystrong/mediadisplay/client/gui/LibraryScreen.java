@@ -233,19 +233,26 @@ public class LibraryScreen extends Screen {
 
         int y = top + 17;
         if (op) { // Import nowych materiałów (tylko OP).
-            int bw = 46;
-            urlBox = new EditBox(font, gridX + 1, y + 1, gridW - 3 * (bw + 4) - 2, 11, Component.translatable("gui.mediadisplay.url_hint"));
+            // Szerokość przycisków wg tekstu (np. „Paste (Ctrl+V)” nie jest ucięty).
+            Component tImport = Component.translatable("gui.mediadisplay.import");
+            Component tFile = Component.translatable("gui.mediadisplay.lib.file");
+            Component tPaste = Component.translatable("gui.mediadisplay.paste");
+            int wImport = Math.max(40, font.width(tImport) + 10);
+            int wFile = Math.max(40, font.width(tFile) + 10);
+            int wPaste = Math.max(40, font.width(tPaste) + 10);
+            int buttonsW = wImport + wFile + wPaste + 12;
+            urlBox = new EditBox(font, gridX + 1, y + 1, Math.max(40, gridW - buttonsW - 2), 11, Component.translatable("gui.mediadisplay.url_hint"));
             urlBox.setMaxLength(2048);
             urlBox.setValue(urlText);
             urlBox.setResponder(s -> urlText = s);
             urlBox.setHint(Component.translatable("gui.mediadisplay.url_hint").withStyle(s -> s.withColor(0x6B7380)));
             addRenderableWidget(urlBox);
-            int bx = gridX + gridW - 3 * bw - 8;
-            addRenderableWidget(new FlatButton(bx, y, bw, 13, () -> Component.translatable("gui.mediadisplay.import"), this::importUrl));
-            addRenderableWidget(new FlatButton(bx + bw + 4, y, bw, 13, () -> Component.translatable("gui.mediadisplay.lib.file"),
-                    () -> ImportActions.pickFile(pending)));
-            addRenderableWidget(new FlatButton(bx + 2 * (bw + 4), y, bw, 13, () -> Component.translatable("gui.mediadisplay.paste"),
-                    () -> ImportActions.paste(pending)));
+            int bx = gridX + gridW - buttonsW + 4;
+            addRenderableWidget(new FlatButton(bx, y, wImport, 13, () -> tImport, this::importUrl));
+            bx += wImport + 4;
+            addRenderableWidget(new FlatButton(bx, y, wFile, 13, () -> tFile, () -> ImportActions.pickFile(pending)));
+            bx += wFile + 4;
+            addRenderableWidget(new FlatButton(bx, y, wPaste, 13, () -> tPaste, () -> ImportActions.paste(pending)));
             y += 17;
         }
         gridY = y;

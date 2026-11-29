@@ -10,6 +10,7 @@ import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -33,6 +34,7 @@ import java.util.Locale;
  *   <li><b>Schemat</b> – obraz z pełną transformacją, blok mocujący, siatka, podłoże i osie na ciemnym tle.</li>
  * </ul>
  * Kamerę obraca się przeciągnięciem LPM i przybliża kółkiem – bez zmiany samego obrazu; MMB resetuje widok.
+ * Z SHIFT: przeciągnięcie LPM przesuwa obraz w płaszczyźnie ekranu, kółko skaluje obraz.
  */
 public class EditorPreview {
     private static final float DEFAULT_YAW = -30f;
@@ -52,6 +54,40 @@ public class EditorPreview {
     private float zoom = 1f;
     private boolean showGrid = true;
     private boolean rotating;
+    private boolean moving;
+    /** Pikseli GUI na blok w widoku „Schemat” (ostatnia klatka). */
+    private float lastPixelsPerBlock = 32f;
+    private float lastBaseYaw;
+    private int mouseX = Integer.MIN_VALUE, mouseY = Integer.MIN_VALUE;
+    @Nullable
+    private Edits edits;
+
+    /** Zmiany obrazu myszką w podglądzie (SHIFT) – wykonuje edytor (historia, limity, wysyłka). */
+    public interface Edits {
+        void beginMove();
+
+        /** Przesunięcie w układzie bazowym obrazu (bloki). */
+        void move(Vector3f delta);
+
+        void endMove();
+
+        void scaleBy(double factor);
+    }
+
+    public void setEdits(Edits edits) {
+        this.edits = edits;
+    }
+
+    /** Pozycja kursora (podpowiedzi sterowania nad podglądem). */
+    public void hover(int mx, int my) {
+        mouseX = mx;
+        mouseY = my;
+    }
+
+    /** Trwa przesuwanie obrazu myszką. */
+    public boolean moving() {
+        return moving;
+    }
 
     private float fit = -1f;
     private final Vector3f center = new Vector3f();
@@ -134,6 +170,9 @@ public class EditorPreview {
                 worldView = mode == 1;
             } else if (!worldView && overGridToggle(mx, my)) {
                 showGrid = !showGrid;
+            } else if (Screen.hasShiftDown() && edits != null) {
+                moving = true;
+                edits.beginMove();
             } else {
                 rotating = true;
             }
@@ -150,6 +189,10 @@ public class EditorPreview {
     }
 
     public boolean mouseDragged(double dx, double dy) {
+        if (moving && edits != null) {
+            edits.move(screenToBase(dx, dy));
+            return true;
+        }
         if (!rotating) return false;
         if (worldView) {
             EditorCamera.rotate(dx, dy);
@@ -161,13 +204,33 @@ public class EditorPreview {
     }
 
     public boolean mouseReleased() {
+        if (moving) {
+            moving = false;
+            if (edits != null) edits.endMove();
+            return true;
+        }
         boolean was = rotating;
         rotating = false;
         return was;
     }
 
+    /** Przesunięcie kursora (piksele GUI) → przesunięcie w płaszczyźnie ekranu, w układzie bazowym obrazu. */
+    private Vector3f screenToBase(double dx, double dy) {
+        if (worldView) {
+            return EditorCamera.screenDelta(dx, dy).rotateY(-lastBaseYaw * Mth.DEG_TO_RAD);
+        }
+        float s = Math.max(1e-3f, lastPixelsPerBlock);
+        return new Vector3f((float) dx / s, (float) -dy / s, 0f)
+                .rotateX(-pitch * Mth.DEG_TO_RAD)
+                .rotateY(-yaw * Mth.DEG_TO_RAD);
+    }
+
     public boolean mouseScrolled(double mx, double my, double delta) {
         if (!isInside(mx, my)) return false;
+        if (Screen.hasShiftDown() && edits != null) {
+            edits.scaleBy(Math.pow(1.05, delta));
+            return true;
+        }
         if (worldView) {
             EditorCamera.zoom(delta);
             return true;
@@ -187,8 +250,10 @@ public class EditorPreview {
             defaultPitch = !c.flat() ? DEFAULT_PITCH : c.attach == MediaConfig.ATTACH_CEILING ? -55f : 55f;
             pitch = defaultPitch;
         }
+        lastBaseYaw = c.baseYaw;
         if (worldView) {
             renderWorldFrame(g, font, c);
+            drawHints(g, font);
             return;
         }
         g.fill(x, y, x + w, y + h, 0xFF101318);
@@ -233,6 +298,7 @@ public class EditorPreview {
         ps.pushPose();
         ps.translate(x + w / 2f, y + h / 2f, Z_CENTER);
         float s = fit * zoom;
+        lastPixelsPerBlock = s;
         ps.scale(s, -s, s); // oś Y świata w górę ekranu, Z do widza
         ps.mulPose(Axis.XP.rotationDegrees(pitch));
         ps.mulPose(Axis.YP.rotationDegrees(yaw));
@@ -264,23 +330,9 @@ public class EditorPreview {
         // Blok mocujący.
         box(lines, m, -0.5f, blockY0, -0.5f, 0.5f, blockY0 + 1f, 0.5f, 0x5559CCFF);
 
-        // Osie przez punkt zakotwiczenia (X czerwona, Y zielona, Z niebieska): krótkie i przygaszone cały czas,
-        // oś pola pod kursorem – dłuższa, grubsza i jaśniejsza.
+        // Osie przez punkt zakotwiczenia – rysowane na końcu, na wierzchu (AxisOverlay).
         Vector3f anchor = EditorMath.anchorPoint(c);
-        float idle = EditorMath.AxisKind.idleHalfLength(c);
-        Vector3f[] labelAt = new Vector3f[3];
-        for (EditorMath.AxisKind k : EditorMath.AxisKind.IDLE) {
-            Vector3f d = k.direction(c);
-            labelAt[k.slot()] = new Vector3f(d).mul(idle + 0.15f).add(anchor);
-            if (active != null && active.slot() == k.slot()) continue;
-            d.mul(idle);
-            line(lines, m, new Vector3f(anchor).sub(d), new Vector3f(anchor).add(d), (k.color & 0xFFFFFF) | 0x99000000, 1.5f, 0.5f);
-        }
-        if (active != null) {
-            Vector3f d = active.direction(c).mul(active.halfLength(c));
-            line(lines, m, new Vector3f(anchor).sub(d), new Vector3f(anchor).add(d), active.highlight(), 2.5f, 1f);
-            labelAt[active.slot()] = new Vector3f(active.direction(c)).mul(active.halfLength(c) + 0.15f).add(anchor);
-        }
+        Vector3f[] axisTips = AxisOverlay.tips(c, anchor, active);
 
         // Obrys obrazu (widoczny także przy kryciu 0% i od tyłu przy jednej stronie).
         for (int i = 0; i < 4; i++) {
@@ -314,12 +366,14 @@ public class EditorPreview {
         g.flush();
         RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
 
-        // Opisy osi (przy końcu osi).
-        if (showGrid) {
-            label(g, font, m, labelAt[0], "X", 0xFFFF5A5A);
-            label(g, font, m, labelAt[1], "Y", 0xFF5AD25A);
-            label(g, font, m, labelAt[2], "Z", 0xFF5A9BFF);
+        // Osie X/Y/Z z literami w ramkach (bez testu głębi).
+        Vector4f pa = transform(m, anchor);
+        float[][] tips2d = new float[3][];
+        for (int i = 0; i < 3; i++) {
+            Vector4f q = transform(m, axisTips[i]);
+            tips2d[i] = new float[]{q.x, q.y};
         }
+        AxisOverlay.draw(g, font, pa.x, pa.y, tips2d, active == null ? -1 : active.slot());
         g.disableScissor();
 
         // Nagłówek i stopka podglądu.
@@ -333,10 +387,39 @@ public class EditorPreview {
             Component back = Component.translatable("gui.mediadisplay.back_hidden");
             g.drawCenteredString(font, back, x + w / 2, y + 17, 0xFF8E98A6);
         }
+        drawHints(g, font);
+    }
+
+    /** Podpowiedzi sterowania, gdy kursor jest nad podglądem. */
+    private void drawHints(GuiGraphics g, Font font) {
+        if (!isInside(mouseX, mouseY) || rotating || moving || mouseY < y + 16) return;
+        String[] keys = {"rotate", "zoom", "move", "scale", "reset"};
+        int lineH = 10;
+        int maxW = 0;
+        Component[] lines = new Component[keys.length];
+        for (int i = 0; i < keys.length; i++) {
+            lines[i] = Component.translatable("gui.mediadisplay.hint." + keys[i]);
+            maxW = Math.max(maxW, font.width(lines[i]));
+        }
+        int bx = x + 4, by = y + 19;
+        if (bx + maxW + 6 > x + w - 2 || by + keys.length * lineH + 4 > y + h - 16) return; // za mały podgląd
+        g.pose().pushPose();
+        g.pose().translate(0f, 0f, 400f);
+        g.fill(bx, by, bx + maxW + 6, by + keys.length * lineH + 3, 0x90101318);
+        for (int i = 0; i < keys.length; i++) {
+            g.drawString(font, lines[i], bx + 3, by + 2 + i * lineH, i >= 2 && i <= 3 ? 0xFFE6EAF0 : 0xFFB8C0CC, false);
+        }
+        g.pose().popPose();
     }
 
     /** Widok „Świat”: samo obramowanie okienka i opisy – w środku widać grę z kamery edytora. */
     private void renderWorldFrame(GuiGraphics g, Font font, MediaConfig c) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.screen != null) { // osie z rzutu klatki świata, przycięte do okienka
+            g.enableScissor(x + 1, y + 1, x + w - 1, y + h - 1);
+            AxisOverlay.drawCaptured(g, font, mc.screen.width, mc.screen.height);
+            g.disableScissor();
+        }
         int border = 0xFF2E3440;
         g.fill(x, y, x + w, y + 1, border);
         g.fill(x, y + h - 1, x + w, y + h, border);
@@ -348,9 +431,6 @@ public class EditorPreview {
         String size = Component.translatable("gui.mediadisplay.size",
                 String.format(PL, "%.2f", c.scaleX), String.format(PL, "%.2f", c.scaleY)).getString();
         g.drawString(font, size, x + 5, y + h - 11, 0xFFE6EAF0, false);
-        Component hint = Component.translatable("gui.mediadisplay.view_hint");
-        int hw = font.width(hint);
-        if (x + 5 + font.width(size) + 8 + hw <= x + w - 5) g.drawString(font, hint, x + w - hw - 5, y + h - 11, 0xFF8E98A6, false);
     }
 
     private static Vector4f transform(Matrix4f m, Vector3f p) {

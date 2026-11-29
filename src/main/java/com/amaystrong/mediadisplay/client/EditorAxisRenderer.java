@@ -1,5 +1,6 @@
 package com.amaystrong.mediadisplay.client;
 
+import com.amaystrong.mediadisplay.client.gui.AxisOverlay;
 import com.amaystrong.mediadisplay.client.gui.EditorMath;
 import com.amaystrong.mediadisplay.client.gui.MediaEditorScreen;
 import com.amaystrong.mediadisplay.data.MediaConfig;
@@ -12,6 +13,7 @@ import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix3f;
@@ -26,9 +28,13 @@ import org.joml.Vector3f;
 public final class EditorAxisRenderer {
     private EditorAxisRenderer() {}
 
-    public static void render(PoseStack pose, Camera camera) {
+    public static void render(PoseStack pose, Camera camera, Matrix4f projection) {
         MediaEditorScreen editor = MediaEditorScreen.current();
-        if (editor == null || Minecraft.getInstance().screen != editor) return;
+        if (editor == null || Minecraft.getInstance().screen != editor) {
+            AxisOverlay.invalidate();
+            return;
+        }
+        Matrix4f view = new Matrix4f(pose.last().pose());
         MediaConfig c = editor.working();
         BlockPos pos = editor.pos();
         Vec3 cam = camera.getPosition();
@@ -62,18 +68,16 @@ public final class EditorAxisRenderer {
         line(vc, m, n, new Vector3f(anchor).add(0, -k, 0), new Vector3f(anchor).add(0, k, 0), 0x4CAF50, 255);
         line(vc, m, n, new Vector3f(anchor).add(0, 0, -k), new Vector3f(anchor).add(0, 0, k), 0x4CAF50, 255);
 
-        // Osie X/Y/Z widoczne cały czas (krótkie, przygaszone); oś pola pod kursorem – dłuższa i jaśniejsza.
+        // Osie X/Y/Z: tylko rzut na ekran – rysuje je okno edytora na wierzchu (widoczne także w ziemi).
         EditorMath.AxisKind axis = editor.activeAxis();
-        float idle = EditorMath.AxisKind.idleHalfLength(c);
-        for (EditorMath.AxisKind k2 : EditorMath.AxisKind.IDLE) {
-            if (axis != null && axis.slot() == k2.slot()) continue;
-            Vector3f d = k2.direction(c).mul(idle);
-            line(vc, m, n, new Vector3f(anchor).sub(d), new Vector3f(anchor).add(d), k2.color & 0xFFFFFF, 120);
-        }
-        if (axis != null) {
-            Vector3f d = axis.direction(c).mul(axis.halfLength(c));
-            line(vc, m, n, new Vector3f(anchor).sub(d), new Vector3f(anchor).add(d), axis.highlight() & 0xFFFFFF, 255);
-        }
+        Vector3f[] tips = AxisOverlay.tips(c, anchor, axis);
+        Vector3f origin = new Vector3f((float) (pos.getX() + 0.5 - cam.x),
+                (float) (pos.getY() + (c.attach == MediaConfig.ATTACH_CEILING ? 1.0 : 0.0) - cam.y), (float) (pos.getZ() + 0.5 - cam.z));
+        float yawRad = c.baseYaw * Mth.DEG_TO_RAD;
+        Vector3f anchorRel = new Vector3f(anchor).rotateY(yawRad).add(origin);
+        Vector3f[] tipsRel = new Vector3f[3];
+        for (int i = 0; i < 3; i++) tipsRel[i] = new Vector3f(tips[i]).rotateY(yawRad).add(origin);
+        AxisOverlay.capture(projection, view, anchorRel, tipsRel, axis);
         buffers.endBatch(RenderType.lines());
         pose.popPose();
     }

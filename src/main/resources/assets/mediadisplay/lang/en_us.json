@@ -61,7 +61,7 @@
   "gui.mediadisplay.uploading": "Uploading file to the server… %s%%",
   "gui.mediadisplay.preview": "PREVIEW",
   "gui.mediadisplay.size": "%s × %s bl.",
-  "gui.mediadisplay.grid": "Grid / axes",
+  "gui.mediadisplay.grid": "Grid",
   "gui.mediadisplay.view_world": "World",
   "gui.mediadisplay.view_schema": "Schematic",
   "gui.mediadisplay.view_hint": "LMB rotate • wheel zoom",
@@ -216,5 +216,10 @@
   "gui.mediadisplay.menu.copy_bbs": "Copy link for BBS",
   "message.mediadisplay.bbs_copied": "Copied the BBS link to “%s”. Paste it in BBS.",
   "message.mediadisplay.bbs_downloading": "Downloading “%s”… the BBS link will be copied when it finishes.",
-  "message.mediadisplay.bbs_failed": "Could not create a BBS link to “%s” (see the log)."
+  "message.mediadisplay.bbs_failed": "Could not create a BBS link to “%s” (see the log).",
+  "gui.mediadisplay.hint.rotate": "LMB: rotate view",
+  "gui.mediadisplay.hint.zoom": "Wheel: zoom",
+  "gui.mediadisplay.hint.move": "Shift + LMB: move image",
+  "gui.mediadisplay.hint.scale": "Shift + wheel: scale image",
+  "gui.mediadisplay.hint.reset": "MMB: reset view"
 }

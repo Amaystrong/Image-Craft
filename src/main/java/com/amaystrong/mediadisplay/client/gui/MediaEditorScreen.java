@@ -193,6 +193,7 @@ public class MediaEditorScreen extends Screen {
         UiScale.apply(this);
         current = this;
         suspended = false;
+        preview.setEdits(previewEdits);
         MountTracker.setEditing(pos);
         applyPreview();
 
@@ -606,6 +607,43 @@ public class MediaEditorScreen extends Screen {
         @Override
         public void cancel(DragNumberField field) {
             cancelOp();
+        }
+    };
+
+    /** SHIFT + mysz w podglądzie: przesuwanie i skalowanie obrazu (jedna operacja historii na przeciągnięcie). */
+    private final EditorPreview.Edits previewEdits = new EditorPreview.Edits() {
+        @Override
+        public void beginMove() {
+            releaseFields();
+            beginOp();
+        }
+
+        @Override
+        public void move(org.joml.Vector3f d) {
+            float maxO = (float) MediaDisplayConfig.maxOffset();
+            working.offsetX = Mth.clamp(working.offsetX + d.x, -maxO, maxO);
+            working.offsetY = Mth.clamp(working.offsetY + d.y, -maxO, maxO);
+            working.offsetZ = Mth.clamp(working.offsetZ + d.z, -maxO, maxO);
+            applyPreview();
+            sendUpdate(false);
+        }
+
+        @Override
+        public void endMove() {
+            commitOp();
+        }
+
+        @Override
+        public void scaleBy(double factor) {
+            change(() -> {
+                float min = (float) MediaDisplayConfig.minScale(), max = (float) MediaDisplayConfig.maxScale();
+                float f = (float) factor;
+                float big = Math.max(working.scaleX, working.scaleY), small = Math.min(working.scaleX, working.scaleY);
+                if (big * f > max) f = max / big;
+                if (small * f < min) f = min / small;
+                working.scaleX *= f;
+                working.scaleY *= f;
+            });
         }
     };
 
@@ -1060,7 +1098,8 @@ public class MediaEditorScreen extends Screen {
         }
         g.fill(winX + 6, tabRects.get(0)[1] + 13, winX + winW - 6, tabRects.get(0)[1] + 14, C_BORDER);
 
-        preview.render(g, font, working, activeAxis(), anyDragging());
+        preview.hover(mouseX, mouseY);
+        preview.render(g, font, working, activeAxis(), anyDragging() || preview.moving());
 
         for (UiText t : texts) {
             Component text = t.text().get();

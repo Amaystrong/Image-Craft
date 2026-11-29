@@ -88,19 +88,5 @@ public final class EditorMath {
 
         /** Osie widoczne cały czas (krótkie, przygaszone): X, Y, Z położenia. */
         public static final AxisKind[] IDLE = {OFFSET_X, OFFSET_Y, OFFSET_Z};
-
-        /** Połowa długości osi widocznej cały czas. */
-        public static float idleHalfLength(MediaConfig c) {
-            return OFFSET_X.halfLength(c) * 0.4f;
-        }
-
-        /** Kolor wyróżnionej osi: jaśniejszy (bliżej bieli). */
-        public int highlight() {
-            int r = (color >> 16) & 0xFF, g = (color >> 8) & 0xFF, b = color & 0xFF;
-            r += (255 - r) * 2 / 5;
-            g += (255 - g) * 2 / 5;
-            b += (255 - b) * 2 / 5;
-            return 0xFF000000 | r << 16 | g << 8 | b;
-        }
     }
 }
