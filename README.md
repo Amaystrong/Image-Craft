@@ -26,7 +26,7 @@ Gotowy plik: `build/libs/mediadisplay-<wersja>.jar`. Każdy push buduje jar w Gi
 | 6. Multiplayer | Blokady, autozapis, synchronizacja, kontrola serwerowa | gotowe |
 | 7. Biblioteka | Kopiowanie, tooltip, import OP, zaznaczanie, usuwanie | gotowe |
 | 8. GIF i testy | Synchronizacja czasu, optymalizacja, testy łącza | gotowe (testy w grze) |
-| 9. Dodatki | Import wielu plików (0.8.1); miniatura i podgląd w ekwipunku, ustawienia w grze, efekty ruchu (0.9.0); podgląd w prawdziwym świecie, ALT, woda (0.9.1); własna skala okien, kamera podążająca za obrazem (0.9.2); kotwica przy krawędziach bloku, zasięg 100 (0.9.3). Filmy odłożone | w toku |
+| 9. Dodatki | Import wielu plików (0.8.1); miniatura i podgląd w ekwipunku, ustawienia w grze, efekty ruchu (0.9.0); podgląd w prawdziwym świecie, ALT, woda (0.9.1); własna skala okien, kamera podążająca za obrazem (0.9.2); kotwica przy krawędziach bloku, zasięg 100 (0.9.3); większy podgląd, nieruchome tło, tył lustrzany (0.9.4). Filmy odłożone | w toku |
 
 ## Stawianie
 
@@ -45,9 +45,13 @@ do środka nie wpływa, tak jak w grze bez modów.
 PPM z Media Item na obrazie otwiera edytor (serwer przyznaje blokadę jednemu graczowi na obraz; inni widzą
 pomarańczowy obrys z kłódką). Podgląd po lewej, zakładki po prawej. Widok *Świat* (domyślny) to okienko na
 prawdziwy świat: kamera gry odczepia się od postaci, startuje na wprost obrazu i krąży wokół niego (LPM – obrót,
-kółko – przybliżenie, MMB – znów na wprost; przechodzi przez bloki). Kamera płynnie podąża za obrazem przy przesuwaniu, skalowaniu
-i obrotach, a własna postać nie zasłania widoku. W świecie widać też obrys obrazu, punkt zakotwiczenia i edytowaną
-oś; tył jednostronnego obrazu jest w trakcie edycji półprzezroczysty.
+kółko – przybliżenie, MMB – znów na wprost; przechodzi przez bloki). Kamera podąża za obrazem przy przesuwaniu, skalowaniu
+i obrotach (także przy szybkim przeciąganiu obraz nie wychodzi poza podgląd), a własna postać nie zasłania widoku.
+Dookoła okna edytora widać nieruchomy widok postaci z chwili otwarcia – świat w tle nie jeździ razem z kamerą podglądu.
+Okno edytora ma do 620×340 pikseli GUI; panel ustawień ma stałą szerokość, resztę zajmuje podgląd. W świecie widać też obrys obrazu, punkt zakotwiczenia i edytowaną
+oś; tył jednostronnego obrazu jest w trakcie edycji półprzezroczysty. Zakładka *Widoczność*: jedna albo dwie strony,
+a przy dwóch – tył *czytelny* (domyślnie; tekst czyta się normalnie z obu stron) albo *lustrzany* (prawdziwe odbicie
+przodu, lepsze dla niektórych zdjęć).
 Widok *Schemat* to dawny podgląd 3D na ciemnym tle (siatka, osie, blok podłoża). Krycie jest w zakładce
 *Transformacja*. Punkt zakotwiczenia: wybrany punkt obrazu trafia w ten sam punkt bloku (lewa kotwica – przy
 lewej krawędzi bloku, prawa – przy prawej, górna – przy górnej); obraz 1×1 przy każdej kotwicy pokrywa blok. Pola liczbowe: przeciąganie LPM w lewo/prawo (ALT 0,1×, SHIFT 10×), strzałki ‹ ›, dwuklik –

@@ -299,11 +299,12 @@ public class EditorPreview {
                 quadVertex(vc, p10, 1f, 1f, alpha);
                 quadVertex(vc, p11, 1f, 0f, alpha);
                 quadVertex(vc, p01, 0f, 0f, alpha);
-            } else { // tył nie jest lustrzany
-                quadVertex(vc, p01, 1f, 0f, alpha);
-                quadVertex(vc, p11, 0f, 0f, alpha);
-                quadVertex(vc, p10, 0f, 1f, alpha);
-                quadVertex(vc, p00, 1f, 1f, alpha);
+            } else { // tył czytelny (odwrócone U) albo – z „Tył: lustrzany” – prawdziwe odbicie
+                float uL = c.mirrorBack ? 0f : 1f, uR = 1f - uL;
+                quadVertex(vc, p01, uL, 0f, alpha);
+                quadVertex(vc, p11, uR, 0f, alpha);
+                quadVertex(vc, p10, uR, 1f, alpha);
+                quadVertex(vc, p00, uL, 1f, alpha);
             }
         }
 

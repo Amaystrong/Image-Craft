@@ -4,10 +4,21 @@ import com.amaystrong.mediadisplay.client.gui.EditorMath;
 import com.amaystrong.mediadisplay.client.gui.EditorPreview;
 import com.amaystrong.mediadisplay.client.gui.MediaEditorScreen;
 import com.amaystrong.mediadisplay.data.MediaConfig;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.pipeline.TextureTarget;
+import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.Util;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.Packet;
@@ -21,7 +32,10 @@ import net.minecraft.world.entity.Pose;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL30;
 
 /**
  * Widok „Świat” w edytorze: na czas edycji kamera gry odczepia się od postaci i krąży wokół obrazu,
@@ -30,12 +44,21 @@ import org.joml.Vector3f;
  * <p>
  * Działa przez podstawienie na czas jednej klatki niewidzialnej „kamery” (encji spoza świata) jako
  * {@code Minecraft.cameraEntity}; po klatce wraca postać, więc ticki gry, celowanie i ruch się nie zmieniają.
+ * <p>
+ * Poza okienkiem podglądu widać nieruchomy widok postaci: w pierwszej klatce edytora (jeszcze z kamery postaci,
+ * bez HUD-u i ręki) robimy jego zdjęcie i rysujemy je jako tło dookoła okna edytora.
  */
 public final class EditorCamera {
     private static final float ROTATE_SPEED = 0.5f;
     private static final float MIN_ZOOM = 0.2f, MAX_ZOOM = 8f;
     /** Część okienka podglądu, którą zajmuje obraz przy dopasowaniu. */
     private static final double FILL = 0.8;
+    /** Czas (s), w którym kamera nadrabia większość ruchu obrazu – krótki, żeby nadążała przy szybkim przeciąganiu. */
+    private static final double FOLLOW_TIME = 0.05;
+    /** Największe dopuszczalne opóźnienie kamery jako ułamek połowy okienka – obraz nie wyjdzie poza podgląd. */
+    private static final double MAX_LAG = 0.08;
+    /** Gdy obraz rośnie, kamera od razu odsuwa się co najmniej na tyle, żeby obraz zajmował najwyżej ~89% okienka. */
+    private static final double MIN_FIT_RATIO = 0.9;
 
     @Nullable
     private static CameraEntity camera;
@@ -51,6 +74,15 @@ public final class EditorCamera {
     private static double fitDistance = -1;
     private static boolean needsReset;
     private static long lastFrameMs;
+
+    /** Zdjęcie widoku postaci – nieruchome tło dookoła okna edytora. */
+    @Nullable
+    private static TextureTarget backdrop;
+    @Nullable
+    private static Object backdropOwner;
+    private static boolean backdropReady;
+    private static boolean capturing;
+    private static boolean savedHideGui;
 
     private EditorCamera() {}
 
@@ -88,6 +120,15 @@ public final class EditorCamera {
             return; // ten sam edytor po powrocie (np. z biblioteki) zachowuje ustawienie kamery
         }
         EditorPreview preview = editor.preview();
+        if (backdropOwner != preview) {
+            // Pierwsza klatka: jeszcze z kamery postaci, bez HUD-u, ręki i obrysu bloku – zdjęcie na tło.
+            backdropOwner = preview;
+            backdropReady = false;
+            capturing = true;
+            savedHideGui = mc.options.hideGui;
+            mc.options.hideGui = true;
+            return;
+        }
         MediaConfig c = editor.working();
         BlockPos pos = editor.pos();
 
@@ -127,9 +168,15 @@ public final class EditorCamera {
         } else {
             // Kamera płynnie podąża za obrazem (przesuwanie, skalowanie, obroty) – obraz zostaje na środku okienka.
             double dt = Mth.clamp((now - lastFrameMs) / 1000.0, 0.0, 0.25);
-            float k = (float) (1.0 - Math.exp(-dt / 0.12));
+            float k = (float) (1.0 - Math.exp(-dt / FOLLOW_TIME));
             target.lerp(center, k);
             fitDistance += (fit - fitDistance) * k;
+            // Rosnący obraz: kamera odsuwa się od razu, a nie dopiero po chwili.
+            fitDistance = Math.max(fitDistance, fit * MIN_FIT_RATIO);
+            // Przy bardzo szybkim przesuwaniu kamera zostaje w tyle najwyżej o mały kawałek okienka.
+            double maxLag = MAX_LAG * (fitDistance / zoom) * t * Math.min(fracH, aspect * fracW);
+            Vector3f lag = new Vector3f(target).sub(center);
+            if (lag.length() > maxLag) target.set(center).add(lag.normalize((float) maxLag));
         }
         lastFrameMs = now;
 
@@ -189,11 +236,78 @@ public final class EditorCamera {
         }
     }
 
+    /** Klatka robienia zdjęcia tła (jeszcze bez kamery edytora). */
+    public static boolean capturing() {
+        return capturing;
+    }
+
+    /**
+     * Wywoływane na początku rysowania edytora: w klatce zdjęcia kopiuje widok postaci (świat bez HUD-u,
+     * jeszcze bez okna edytora) do tekstury tła.
+     */
+    public static void captureBackdrop() {
+        if (!capturing || backdropReady) return;
+        RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
+        if (backdrop == null) {
+            backdrop = new TextureTarget(main.width, main.height, false, Minecraft.ON_OSX);
+        } else if (backdrop.width != main.width || backdrop.height != main.height) {
+            backdrop.resize(main.width, main.height, Minecraft.ON_OSX);
+        }
+        GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, main.frameBufferId);
+        GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, backdrop.frameBufferId);
+        GlStateManager._glBlitFrameBuffer(0, 0, main.width, main.height, 0, 0, backdrop.width, backdrop.height,
+                GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST);
+        main.bindWrite(true);
+        backdropReady = true;
+    }
+
+    /**
+     * Nieruchome tło (widok postaci) dookoła okienka podglądu – świat za oknem edytora nie jeździ razem z kamerą.
+     *
+     * @return false, gdy tła nie ma (wtedy widać świat z kamery edytora)
+     */
+    public static boolean drawBackdrop(GuiGraphics g, int screenW, int screenH, int hx0, int hy0, int hx1, int hy1) {
+        if (!active || !backdropReady || backdrop == null || screenW <= 0 || screenH <= 0) return false;
+        g.flush();
+        RenderSystem.setShader(GameRenderer::getPositionTexShader);
+        RenderSystem.setShaderTexture(0, backdrop.getColorTextureId());
+        RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
+        RenderSystem.disableBlend();
+        Matrix4f m = g.pose().last().pose();
+        BufferBuilder b = Tesselator.getInstance().getBuilder();
+        b.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
+        backdropQuad(b, m, 0, 0, screenW, hy0, screenW, screenH);
+        backdropQuad(b, m, 0, hy1, screenW, screenH, screenW, screenH);
+        backdropQuad(b, m, 0, hy0, hx0, hy1, screenW, screenH);
+        backdropQuad(b, m, hx1, hy0, screenW, hy1, screenW, screenH);
+        BufferUploader.drawWithShader(b.end());
+        return true;
+    }
+
+    /** Fragment ekranu z tekstury tła (tekstura bufora ramki ma oś V odwróconą). */
+    private static void backdropQuad(BufferBuilder b, Matrix4f m, float x0, float y0, float x1, float y1, float sw, float sh) {
+        if (x1 <= x0 || y1 <= y0) {
+            x1 = x0; // pusty prostokąt – zdegenerowany czworokąt niczego nie rysuje
+            y1 = y0;
+        }
+        float u0 = x0 / sw, u1 = x1 / sw;
+        float v0 = 1f - y0 / sh, v1 = 1f - y1 / sh;
+        b.vertex(m, x0, y0, 0f).uv(u0, v0).endVertex();
+        b.vertex(m, x0, y1, 0f).uv(u0, v1).endVertex();
+        b.vertex(m, x1, y1, 0f).uv(u1, v1).endVertex();
+        b.vertex(m, x1, y0, 0f).uv(u1, v0).endVertex();
+    }
+
     /** Koniec klatki: postać wraca jako kamera (ticki, celowanie i ruch działają jak zwykle). */
     public static void endFrame() {
+        Minecraft mc = Minecraft.getInstance();
+        if (capturing) {
+            capturing = false;
+            mc.options.hideGui = savedHideGui;
+            if (!backdropReady) backdropOwner = null; // edytor nie zdążył się narysować – zdjęcie w następnej klatce
+        }
         if (!active) return;
         active = false;
-        Minecraft mc = Minecraft.getInstance();
         if (mc.cameraEntity == camera) mc.cameraEntity = mc.player;
         if (savedType != null) mc.options.setCameraType(savedType);
         savedType = null;
@@ -204,6 +318,12 @@ public final class EditorCamera {
         endFrame();
         camera = null;
         owner = null;
+        backdropOwner = null;
+        backdropReady = false;
+        if (backdrop != null) {
+            backdrop.destroyBuffers();
+            backdrop = null;
+        }
     }
 
     /** Niewidzialna kamera spoza świata – nigdy nie trafia do poziomu ani do sieci. */
