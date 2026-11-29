@@ -14,6 +14,7 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
@@ -137,12 +138,23 @@ public class MediaMountRenderer implements BlockEntityRenderer<MediaMountBlockEn
         pose.popPose();
     }
 
-    /** Przesunięcie punktu odniesienia do powierzchni, na której postawiono obraz (układ po orientacji bazowej). */
+    /**
+     * Położenie punktu zakotwiczenia obrazu (przed przesunięciem gracza) w układzie po orientacji bazowej:
+     * przy powierzchni, na której postawiono obraz, w punkcie bloku odpowiadającym kotwicy – lewa kotwica
+     * przy lewej krawędzi bloku, prawa przy prawej, górna przy górnej itd. Obraz 1×1 przy każdej kotwicy
+     * pokrywa blok dokładnie; domyślne kotwice dają to samo położenie co wcześniej.
+     */
     public static Vector3f attachInset(MediaConfig c) {
-        if (c.attach == MediaConfig.ATTACH_WALL) return new Vector3f(0f, 0f, -WALL_INSET);
-        if (c.flat() && c.attach == MediaConfig.ATTACH_FLOOR) return new Vector3f(0f, SURFACE_LIFT, 0f);
-        if (c.flat() && c.attach == MediaConfig.ATTACH_CEILING) return new Vector3f(0f, -SURFACE_LIFT, 0f);
-        return new Vector3f();
+        Vector3f p;
+        if (c.attach == MediaConfig.ATTACH_WALL) p = new Vector3f(0f, 0f, -WALL_INSET);
+        else if (c.flat() && c.attach == MediaConfig.ATTACH_FLOOR) p = new Vector3f(0f, SURFACE_LIFT, 0f);
+        else if (c.flat() && c.attach == MediaConfig.ATTACH_CEILING) p = new Vector3f(0f, -SURFACE_LIFT, 0f);
+        else p = new Vector3f();
+        // Punkt odniesienia leży na dolnej krawędzi bloku (pod sufitem – na górnej, płasko – na środku).
+        float vRef = c.flat() ? 0.5f : c.attach == MediaConfig.ATTACH_CEILING ? 1f : 0f;
+        Vector3f face = new Vector3f(c.anchorU() - 0.5f, c.anchorV() - vRef, 0f);
+        if (c.basePitch != 0f) face.rotateX(c.basePitch * Mth.DEG_TO_RAD); // płasko – w płaszczyźnie podłogi/sufitu
+        return p.add(face);
     }
 
     private static void vertex(VertexConsumer vc, Matrix4f m, float x, float y, float u, float v, int alpha) {

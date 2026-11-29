@@ -18,10 +18,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Pose;
-import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
@@ -141,13 +138,7 @@ public final class EditorCamera {
         Vec3 look = new Vec3(-Math.sin(yr) * Math.cos(pr), -Math.sin(pr), Math.cos(yr) * Math.cos(pr));
         Vec3 tgt = new Vec3(target.x, target.y, target.z);
         double distance = fitDistance / zoom;
-        Vec3 want = tgt.subtract(look.scale(distance));
-        // Jak kamera z trzeciej osoby: nie wchodzi w ściany za obrazem.
-        BlockHitResult hit = mc.level.clip(new ClipContext(tgt, want, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, player));
-        if (hit.getType() == HitResult.Type.BLOCK) {
-            double hd = hit.getLocation().distanceTo(tgt);
-            if (hd > 0.25) distance = Math.min(distance, Math.max(0.15, hd - 0.1)); // środek obrazu w ścianie – bez kolizji
-        }
+        // Kamera swobodnie przechodzi przez bloki – oddalanie działa także, gdy za nią jest ściana.
         Vec3 eyePos = tgt.subtract(look.scale(distance));
 
         // Przesunięcie widoku tak, żeby obraz był na środku okienka, a nie ekranu.

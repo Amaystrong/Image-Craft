@@ -340,7 +340,7 @@ public class MediaEditorScreen extends Screen {
         header(x, y, "gui.mediadisplay.range");
         y += HEADER_STEP;
         field(x, y, panelW, "", C_TEXT, 0, null, () -> working.renderRange, v -> working.renderRange = (int) Math.round(v),
-                0.5, 1, 1, MediaDisplayConfig.maxRenderRange(), () -> 64, false, "%.0f", " bl.");
+                0.5, 1, 1, MediaDisplayConfig.maxRenderRange(), () -> MediaConfig.DEFAULT_RENDER_RANGE, false, "%.0f", " bl.");
         y += ROW_STEP + 6;
         header(x, y, "gui.mediadisplay.edit_range");
         y += HEADER_STEP;
