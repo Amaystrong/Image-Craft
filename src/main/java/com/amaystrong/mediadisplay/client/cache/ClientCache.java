@@ -42,6 +42,8 @@ public final class ClientCache {
         String format;
         long size;
         long lastUsed;
+        /** Ścieżkę skopiowano dla innego moda („Kopiuj ścieżkę”) – limit cache nie usuwa pliku automatycznie. */
+        boolean pinned;
         final Set<String> servers = new LinkedHashSet<>();
     }
 
@@ -137,6 +139,7 @@ public final class ClientCache {
                 info.format = o.get("format").getAsString();
                 info.size = o.get("size").getAsLong();
                 info.lastUsed = o.get("lastUsed").getAsLong();
+                info.pinned = o.has("pinned") && o.get("pinned").getAsBoolean();
                 if (o.has("servers")) o.getAsJsonArray("servers").forEach(s -> info.servers.add(s.getAsString()));
                 INDEX.put(en.getKey(), info);
             }
@@ -155,6 +158,17 @@ public final class ClientCache {
                 dirty = true;
             }
         }
+    }
+
+    /** Plik, którego ścieżkę skopiowano: zostaje w cache mimo limitu (usuwa go tylko ręczne czyszczenie). */
+    public static synchronized void pin(String id) {
+        if (isLocalWorld()) return; // plik leży w folderze świata, nie w cache
+        ensureLoaded();
+        Info info = INDEX.get(id);
+        if (info == null || info.pinned) return;
+        info.pinned = true;
+        dirty = true;
+        save();
     }
 
     static synchronized void registerDownloaded(MediaEntry e, Set<String> protectedIds) {
@@ -195,7 +209,7 @@ public final class ClientCache {
         candidates.sort(Comparator.comparingLong(en -> en.getValue().lastUsed));
         for (Map.Entry<String, Info> en : candidates) {
             if (total <= limit) break;
-            if (protectedIds.contains(en.getKey())) continue;
+            if (protectedIds.contains(en.getKey()) || en.getValue().pinned) continue;
             MediaFormat fmt;
             try {
                 fmt = MediaFormat.valueOf(en.getValue().format);
@@ -309,6 +323,7 @@ public final class ClientCache {
             o.addProperty("format", en.getValue().format);
             o.addProperty("size", en.getValue().size);
             o.addProperty("lastUsed", en.getValue().lastUsed);
+            if (en.getValue().pinned) o.addProperty("pinned", true);
             JsonArray servers = new JsonArray();
             en.getValue().servers.forEach(servers::add);
             o.add("servers", servers);

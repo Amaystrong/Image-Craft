@@ -33,6 +33,7 @@ import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.lwjgl.glfw.GLFW;
 
 import java.nio.file.Path;
 import java.util.ArrayDeque;
@@ -127,6 +128,9 @@ public class MediaEditorScreen extends Screen {
     @Nullable
     private EditBox presetBox;
     private String presetName = "";
+    /** Menu PPM na miniaturze w bibliotece (np. „Kopiuj ścieżkę”). */
+    @Nullable
+    private ContextMenu menu;
     /** Wybór tyłu obrazu (czytelny / lustrzany) – aktywny tylko przy dwóch stronach. */
     @Nullable
     private FlatButton backReadable, backMirrored;
@@ -201,6 +205,7 @@ public class MediaEditorScreen extends Screen {
         presetBox = null;
         backReadable = null;
         backMirrored = null;
+        menu = null;
 
         winW = Math.min(width - 12, WIN_W);
         winH = Math.min(height - 10, WIN_H);
@@ -908,6 +913,10 @@ public class MediaEditorScreen extends Screen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (menu != null && keyCode == InputConstants.KEY_ESCAPE) { // ESC zamyka samo menu, nie edytor
+            menu = null;
+            return true;
+        }
         for (DragNumberField f : fields) {
             if (f.isDragging() || f.isTextEntryActive()) {
                 f.keyPressed(keyCode, scanCode, modifiers);
@@ -953,6 +962,18 @@ public class MediaEditorScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (menu != null) { // kliknięcie przy otwartym menu: polecenie albo samo zamknięcie menu
+            ContextMenu m = menu;
+            menu = null;
+            if (m.click(mouseX, mouseY) || button != GLFW.GLFW_MOUSE_BUTTON_RIGHT) return true;
+        }
+        if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT && grid != null) {
+            MediaEntry e = grid.entryUnder(mouseX, mouseY);
+            if (e != null) {
+                menu = ContextMenu.forMedia(e).openAt((int) mouseX, (int) mouseY, width, height);
+                return true;
+            }
+        }
         for (DragNumberField f : fields) { // klik obok ręcznego wpisu zatwierdza go
             if (f.isTextEntryActive() && !f.isMouseOver(mouseX, mouseY)) f.releaseIfDragging();
         }
@@ -1079,7 +1100,9 @@ public class MediaEditorScreen extends Screen {
         String line = font.plainSubstrByWidth(footer.getString(), winW - 12);
         g.drawString(font, line, winX + 6, footerY, footerColor, false);
 
-        if (grid != null) {
+        if (menu != null) {
+            menu.render(g, mouseX, mouseY);
+        } else if (grid != null) {
             List<Component> tip = grid.tooltipAt(mouseX, mouseY);
             if (tip != null) g.renderComponentTooltip(font, tip, mouseX, mouseY);
         }

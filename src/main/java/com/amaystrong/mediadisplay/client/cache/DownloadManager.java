@@ -81,6 +81,8 @@ public final class DownloadManager {
     private static final Map<String, Job> JOBS = new LinkedHashMap<>();
     private static final Map<String, Integer> FAILURES = new HashMap<>();
     private static final Set<String> PROTECTED = new HashSet<>();
+    /** Pliki zamówione wprost przez gracza (np. „Kopiuj ścieżkę”) – pobierane od razu, jak widoczne obrazy. */
+    private static final Set<String> REQUESTED = new HashSet<>();
 
     private static int tickCounter;
     private static int pausedTicks;
@@ -100,6 +102,13 @@ public final class DownloadManager {
 
     private static String key(String id, boolean thumbnail) {
         return thumbnail ? id + "#t" : id;
+    }
+
+    /** Pobierz ten plik możliwie szybko (zamówienie gracza), niezależnie od automatycznego pobierania. */
+    public static void request(String id) {
+        REQUESTED.add(id);
+        FAILURES.remove(key(id, false)); // ponowna próba także po wcześniejszych błędach
+        tickCounter = 0; // kolejka przeliczy się w najbliższym ticku
     }
 
     // ------------------------------------------------------------------ tick
@@ -194,6 +203,14 @@ public final class DownloadManager {
                     want(wanted, id, P_INVENTORY);
                 }
             }
+        }
+        REQUESTED.removeIf(id -> {
+            MediaEntry e = ClientCatalog.get(id);
+            return e == null || ClientCache.has(e);
+        });
+        for (String id : REQUESTED) {
+            PROTECTED.add(id);
+            want(wanted, id, P_VISIBLE);
         }
         // Miniatury całej biblioteki, potem reszta (jeśli automatyczne pobieranie włączone).
         boolean auto = MediaDisplayConfig.autoDownload();
@@ -348,6 +365,7 @@ public final class DownloadManager {
                 sessionDoneBytes = Math.max(0, sessionDoneBytes - j.received);
             }
             PROTECTED.remove(id);
+            REQUESTED.remove(id);
         }
     }
 
@@ -361,6 +379,7 @@ public final class DownloadManager {
         JOBS.clear();
         FAILURES.clear();
         PROTECTED.clear();
+        REQUESTED.clear();
         diskFull = false;
         pausedTicks = 0;
         lastPos = null;

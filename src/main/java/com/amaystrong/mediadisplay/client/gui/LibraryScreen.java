@@ -151,6 +151,9 @@ public class LibraryScreen extends Screen {
     @Nullable
     private EditBox promptBox;
     private final List<ActionButton> actions = new ArrayList<>();
+    /** Menu PPM na miniaturze (np. „Kopiuj ścieżkę”). */
+    @Nullable
+    private ContextMenu menu;
     private final List<FolderRow> folderRows = new ArrayList<>();
 
     private int winX, winY, winW, winH;
@@ -174,6 +177,7 @@ public class LibraryScreen extends Screen {
     @Override
     protected void init() {
         UiScale.apply(this);
+        menu = null;
         actions.clear();
         searchBox = null;
         urlBox = null;
@@ -703,6 +707,10 @@ public class LibraryScreen extends Screen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (menu != null && keyCode == InputConstants.KEY_ESCAPE) { // ESC zamyka samo menu
+            menu = null;
+            return true;
+        }
         boolean enter = keyCode == InputConstants.KEY_RETURN || keyCode == InputConstants.KEY_NUMPADENTER;
         if (prompt != null) {
             if (keyCode == InputConstants.KEY_ESCAPE) {
@@ -748,6 +756,18 @@ public class LibraryScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (menu != null) { // kliknięcie przy otwartym menu: polecenie albo samo zamknięcie menu
+            ContextMenu m = menu;
+            menu = null;
+            if (m.click(mouseX, mouseY) || button != GLFW.GLFW_MOUSE_BUTTON_RIGHT) return true;
+        }
+        if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT && prompt == null) {
+            Item it = itemAt(mouseX, mouseY);
+            if (it != null && it.media() != null) {
+                menu = ContextMenu.forMedia(it.media()).openAt((int) mouseX, (int) mouseY, width, height);
+                return true;
+            }
+        }
         if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
             for (View v : View.values()) {
                 int ry = sideY + 4 + v.ordinal() * VIEW_ROW;
@@ -843,7 +863,8 @@ public class LibraryScreen extends Screen {
         g.drawString(font, font.plainSubstrByWidth(footer.getString(), winW - 20 - countW), winX + 6, footerY, color, false);
         g.drawString(font, count, winX + winW - 6 - countW, footerY, C_MUTED, false);
 
-        if (hover != null && prompt == null) renderHoverPreview(g, hover, mouseX, mouseY);
+        if (menu != null) menu.render(g, mouseX, mouseY);
+        else if (hover != null && prompt == null) renderHoverPreview(g, hover, mouseX, mouseY);
     }
 
     private void renderSidebar(GuiGraphics g, int mouseX, int mouseY) {

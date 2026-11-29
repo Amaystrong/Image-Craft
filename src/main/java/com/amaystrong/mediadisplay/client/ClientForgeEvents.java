@@ -110,6 +110,7 @@ public final class ClientForgeEvents {
         if (!mc.options.keyAttack.isDown()) attackLatch = false;
         if (!mc.options.keyUse.isDown()) useLatch = false;
         DownloadManager.tick();
+        MediaPathCopy.tick();
         MediaTextureManager.tick();
         ClientUpload.tick();
     }
@@ -180,6 +181,7 @@ public final class ClientForgeEvents {
         DownloadManager.reset();
         MediaTextureManager.clear();
         ClientUpload.reset();
+        MediaPathCopy.reset();
         EditorCamera.clear();
     }
 

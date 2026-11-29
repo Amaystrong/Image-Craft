@@ -150,7 +150,7 @@
   "gui.mediadisplay.lib.folder_hint": "empty = no folder",
   "gui.mediadisplay.lib.ok": "OK",
   "gui.mediadisplay.lib.cancel": "Cancel",
-  "gui.mediadisplay.lib.footer": "Selected: %s | CTRL: pick · SHIFT: range · double-click: use",
+  "gui.mediadisplay.lib.footer": "Selected: %s | CTRL: pick · SHIFT: range · double-click: use · RMB: menu",
   "gui.mediadisplay.lib.count": "%s items",
   "gui.mediadisplay.lib.no_results": "No results",
   "gui.mediadisplay.lib.empty_favorites": "No favorites – select and click ★ Favorite",
@@ -208,5 +208,9 @@
   "gui.mediadisplay.fx.swing": "Swing",
   "gui.mediadisplay.fx.pulse": "Pulse",
   "gui.mediadisplay.fx.fade": "Blink",
-  "gui.mediadisplay.fx.gif": "GIF playback"
+  "gui.mediadisplay.fx.gif": "GIF playback",
+  "gui.mediadisplay.menu.copy_path": "Copy path",
+  "message.mediadisplay.path_copied": "Copied the file path of “%s” to the clipboard.",
+  "message.mediadisplay.path_downloading": "Downloading “%s”… the path will be copied when it finishes.",
+  "message.mediadisplay.path_failed": "Could not download “%s” – the path was not copied."
 }

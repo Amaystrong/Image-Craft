@@ -77,6 +77,14 @@ public class LibraryGrid extends AbstractWidget {
         return index >= 0 && index < entries.size() ? entries.get(index) : null;
     }
 
+    /** Materiał pod kursorem (np. dla menu PPM) albo null. */
+    @Nullable
+    public MediaEntry entryUnder(double mouseX, double mouseY) {
+        if (!visible || !isMouseOver(mouseX, mouseY)) return null;
+        refresh();
+        return entryAt(mouseX, mouseY);
+    }
+
     @Override
     protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         refresh();
