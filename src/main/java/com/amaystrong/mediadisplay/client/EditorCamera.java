@@ -13,6 +13,7 @@ import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexSorting;
 import net.minecraft.Util;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
@@ -29,10 +30,14 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL30;
@@ -44,6 +49,11 @@ import org.lwjgl.opengl.GL30;
  * <p>
  * Działa przez podstawienie na czas jednej klatki niewidzialnej „kamery” (encji spoza świata) jako
  * {@code Minecraft.cameraEntity}; po klatce wraca postać, więc ticki gry, celowanie i ruch się nie zmieniają.
+ * <p>
+ * Obraz trafia na środek okienka przez przesunięcie kamery równolegle do ekranu (bez jej obracania), więc działa
+ * to tak samo dla obrazów na ścianie, na podłodze i na suficie. Gdy między kamerą a obrazem są bloki (np. podłoga
+ * pod obrazem na suficie przy oddalaniu), bliska płaszczyzna obcinania przesuwa się tuż za nie – widać obraz
+ * „przez” podłogę zamiast czarnego ekranu.
  * <p>
  * Poza okienkiem podglądu widać nieruchomy widok postaci: w pierwszej klatce edytora (jeszcze z kamery postaci,
  * bez HUD-u i ręki) robimy jego zdjęcie i rysujemy je jako tło dookoła okna edytora.
@@ -84,6 +94,12 @@ public final class EditorCamera {
     private static boolean capturing;
     private static boolean savedHideGui;
 
+    /** Odległość bliskiej płaszczyzny obcinania w tej klatce (0 – zwykła). */
+    private static float nearClip;
+    /** Czy wyłączyliśmy pomijanie zasłoniętych sekcji świata (kamera bywa w środku bloków). */
+    private static boolean cullOverride;
+    private static boolean savedSmartCull = true;
+
     private EditorCamera() {}
 
     /** Czy w tej klatce obraz gry pochodzi z kamery edytora (wtedy bez ręki, celownika, obrysu bloku i własnej postaci). */
@@ -117,6 +133,10 @@ public final class EditorCamera {
         LocalPlayer player = mc.player;
         if (editor == null || mc.screen != editor || mc.level == null || player == null
                 || mc.cameraEntity != player || !editor.preview().worldView()) {
+            if (cullOverride) { // koniec podglądu: zwykłe pomijanie zasłoniętych sekcji wraca
+                cullOverride = false;
+                mc.levelRenderer.needsUpdate();
+            }
             return; // ten sam edytor po powrocie (np. z biblioteki) zachowuje ustawienie kamery
         }
         EditorPreview preview = editor.preview();
@@ -136,8 +156,10 @@ public final class EditorCamera {
         Vector3f base = new Vector3f(pos.getX() + 0.5f, pos.getY() + (c.attach == MediaConfig.ATTACH_CEILING ? 1f : 0f), pos.getZ() + 0.5f);
         Vector3f min = new Vector3f(Float.MAX_VALUE), max = new Vector3f(-Float.MAX_VALUE);
         float[][] uv = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
-        for (float[] p : uv) {
-            Vector3f w = EditorMath.imagePoint(c, p[0], p[1]).rotateY(c.baseYaw * Mth.DEG_TO_RAD).add(base);
+        Vector3f[] corners = new Vector3f[4];
+        for (int i = 0; i < 4; i++) {
+            Vector3f w = EditorMath.imagePoint(c, uv[i][0], uv[i][1]).rotateY(c.baseYaw * Mth.DEG_TO_RAD).add(base);
+            corners[i] = w;
             min.min(w);
             max.max(w);
         }
@@ -180,21 +202,35 @@ public final class EditorCamera {
         }
         lastFrameMs = now;
 
-        // Kierunek patrzenia na obraz i położenie kamery na orbicie.
-        double yr = Math.toRadians(yaw), pr = Math.toRadians(pitch);
-        Vec3 look = new Vec3(-Math.sin(yr) * Math.cos(pr), -Math.sin(pr), Math.cos(yr) * Math.cos(pr));
-        Vec3 tgt = new Vec3(target.x, target.y, target.z);
+        // Osie kamery jak w grze (Camera.setRotation): przód, góra i lewo ekranu.
+        Quaternionf rot = new Quaternionf().rotationYXZ(-yaw * Mth.DEG_TO_RAD, pitch * Mth.DEG_TO_RAD, 0f);
+        Vector3f fwd = rot.transform(new Vector3f(0f, 0f, 1f));
+        Vector3f up = rot.transform(new Vector3f(0f, 1f, 0f));
+        Vector3f left = rot.transform(new Vector3f(1f, 0f, 0f));
         double distance = fitDistance / zoom;
-        // Kamera swobodnie przechodzi przez bloki – oddalanie działa także, gdy za nią jest ściana.
-        Vec3 eyePos = tgt.subtract(look.scale(distance));
 
-        // Przesunięcie widoku tak, żeby obraz był na środku okienka, a nie ekranu.
+        // Środek okienka podglądu w ekranie (−1..1). Kamera patrzy równolegle do osi orbity, a jest przesunięta
+        // w bok i w pionie tak, żeby obraz wypadł na środku okienka – bez obracania, więc także dla obrazów
+        // na suficie i podłodze (patrząc pionowo w górę albo w dół obrót kamery nie przesuwa obrazu w bok).
         double cx = preview.left() + preview.width() / 2.0, cy = preview.top() + preview.height() / 2.0;
         double nx = (cx - screenW / 2.0) / (screenW / 2.0);
         double ny = (screenH / 2.0 - cy) / (screenH / 2.0);
-        double xc = nx * t * aspect, yc = ny * t;
-        float viewYaw = yaw - (float) Math.toDegrees(Math.atan(xc));
-        float viewPitch = Mth.clamp(pitch + (float) Math.toDegrees(Math.atan2(yc, Math.sqrt(1 + xc * xc))), -90f, 90f);
+        double sideShift = nx * t * aspect * distance, upShift = ny * t * distance;
+        // Kamera swobodnie przechodzi przez bloki – oddalanie działa także, gdy za nią jest ściana.
+        Vec3 eyePos = new Vec3(
+                target.x - fwd.x * distance + left.x * sideShift - up.x * upShift,
+                target.y - fwd.y * distance + left.y * sideShift - up.y * upShift,
+                target.z - fwd.z * distance + left.z * sideShift - up.z * upShift);
+        float viewYaw = yaw;
+        float viewPitch = pitch;
+
+        nearClip = cutawayDistance(mc, player, eyePos, fwd, center, corners);
+        if (!cullOverride) { // kamera bywa w środku bloków – bez pomijania „zasłoniętych” sekcji świata
+            cullOverride = true;
+            savedSmartCull = mc.smartCull;
+            mc.levelRenderer.needsUpdate();
+        }
+        mc.smartCull = false;
 
         if (camera == null || camera.level() != mc.level) camera = new CameraEntity(mc.level);
         CameraEntity cam = camera;
@@ -212,6 +248,54 @@ public final class EditorCamera {
         mc.options.setCameraType(CameraType.FIRST_PERSON);
         mc.cameraEntity = cam;
         active = true;
+    }
+
+    /**
+     * Gdy między obrazem a kamerą są bloki (np. podłoga pod obrazem na suficie albo ściana za kamerą),
+     * bliska płaszczyzna obcinania przesuwa się tuż za ostatnią przeszkodę – wszystko bliżej kamery znika.
+     * Promienie biegną od środka i od narożników obrazu do kamery.
+     *
+     * @return odległość bliskiej płaszczyzny albo 0, gdy nic nie zasłania obrazu
+     */
+    private static float cutawayDistance(Minecraft mc, LocalPlayer player, Vec3 eye, Vector3f fwd, Vector3f center, Vector3f[] corners) {
+        if (mc.level == null) return 0f;
+        double minDepth = Double.MAX_VALUE;
+        for (Vector3f p : corners) minDepth = Math.min(minDepth, depth(p.x, p.y, p.z, eye, fwd));
+        minDepth = Math.min(minDepth, depth(center.x, center.y, center.z, eye, fwd));
+        double hitDepth = -1;
+        for (int i = -1; i < corners.length; i++) {
+            // Narożniki lekko ściągnięte do środka – krawędź obrazu przy ścianie nie zaczyna promienia w bloku.
+            Vector3f p = i < 0 ? new Vector3f(center) : new Vector3f(corners[i]).lerp(center, 0.15f);
+            BlockHitResult hit = mc.level.clip(new ClipContext(new Vec3(p.x, p.y, p.z), eye,
+                    ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, player));
+            if (hit.getType() != HitResult.Type.BLOCK || hit.isInside()) continue;
+            Vec3 h = hit.getLocation();
+            hitDepth = Math.max(hitDepth, depth(h.x, h.y, h.z, eye, fwd));
+        }
+        if (hitDepth < 0) return 0f;
+        double near = Math.min(hitDepth + 0.3, minDepth - 0.05);
+        return near > 0.1 ? (float) near : 0f;
+    }
+
+    private static double depth(double x, double y, double z, Vec3 eye, Vector3f fwd) {
+        return (x - eye.x) * fwd.x + (y - eye.y) * fwd.y + (z - eye.z) * fwd.z;
+    }
+
+    /**
+     * Wywoływane po narysowaniu nieba: przesuwa bliską płaszczyznę obcinania w macierzy rzutowania świata
+     * (bloki, byty, chmury), gdy obraz jest zasłonięty. Niebo zostaje bez zmian.
+     */
+    public static void applyNearClip(Matrix4f projection) {
+        if (!active || nearClip <= 0f) return;
+        float m22 = projection.m22(), m32 = projection.m32();
+        if (Math.abs(m22 - 1f) < 1e-6f || Math.abs(m22 + 1f) < 1e-6f) return;
+        float near = m32 / (m22 - 1f), far = m32 / (m22 + 1f);
+        if (!(far > near) || far <= 0f) return;
+        float n = Math.min(nearClip, far * 0.5f);
+        if (!(n > near)) return;
+        projection.m22((far + n) / (n - far));
+        projection.m32(2f * far * n / (n - far));
+        RenderSystem.setProjectionMatrix(new Matrix4f(projection), VertexSorting.DISTANCE_TO_ORIGIN);
     }
 
     /**
@@ -308,6 +392,8 @@ public final class EditorCamera {
         }
         if (!active) return;
         active = false;
+        nearClip = 0f;
+        mc.smartCull = savedSmartCull;
         if (mc.cameraEntity == camera) mc.cameraEntity = mc.player;
         if (savedType != null) mc.options.setCameraType(savedType);
         savedType = null;
@@ -316,6 +402,7 @@ public final class EditorCamera {
     /** Wyjście ze świata – kamera należała do starego poziomu. */
     public static void clear() {
         endFrame();
+        cullOverride = false;
         camera = null;
         owner = null;
         backdropOwner = null;

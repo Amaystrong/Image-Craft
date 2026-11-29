@@ -150,6 +150,10 @@ public final class ClientForgeEvents {
 
     @SubscribeEvent
     public static void onRenderLevel(RenderLevelStageEvent event) {
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) {
+            EditorCamera.applyNearClip(event.getProjectionMatrix()); // podgląd przez zasłaniające obraz bloki
+            return;
+        }
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
         if (EditorCamera.capturing()) return; // zdjęcie tła edytora – sam świat, bez obrysów i osi
         MountOutlineRenderer.render(event.getPoseStack(), event.getCamera(), event.getPartialTick());
