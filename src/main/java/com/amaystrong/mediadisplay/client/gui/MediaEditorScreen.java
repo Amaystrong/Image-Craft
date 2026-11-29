@@ -70,6 +70,8 @@ public class MediaEditorScreen extends Screen {
     private static final int WIN_W = 620, WIN_H = 340;
     /** Szerokość panelu ustawień przy dużym oknie. */
     private static final int PANEL_W = 244;
+    /** SHIFT przy obrotach przyciąga kąt do wielokrotności 15°. */
+    private static final double ROT_SNAP = 15.0;
     private static final int ROW_H = 11;
     private static final int ROW_STEP = 13;
     private static final int HEADER_STEP = 12;
@@ -307,13 +309,13 @@ public class MediaEditorScreen extends Screen {
         header(x, y, "gui.mediadisplay.rotation");
         y += HEADER_STEP;
         field(x, y, colW, "X", C_X, 12, EditorMath.AxisKind.ROT_X, () -> working.rotX, v -> working.rotX = (float) v,
-                0.5, 1, -180, 180, () -> 0, true, "%.1f", "°");
+                0.5, 1, -180, 180, () -> 0, true, "%.1f", "°").shiftSnap(ROT_SNAP);
         y += ROW_STEP;
         field(x, y, colW, "Y", C_Y, 12, EditorMath.AxisKind.ROT_Y, () -> working.rotY, v -> working.rotY = (float) v,
-                0.5, 1, -180, 180, () -> 0, true, "%.1f", "°");
+                0.5, 1, -180, 180, () -> 0, true, "%.1f", "°").shiftSnap(ROT_SNAP);
         y += ROW_STEP;
         field(x, y, colW, "Z", C_Z, 12, EditorMath.AxisKind.ROT_Z, () -> working.rotZ, v -> working.rotZ = (float) v,
-                0.5, 1, -180, 180, () -> 0, true, "%.1f", "°");
+                0.5, 1, -180, 180, () -> 0, true, "%.1f", "°").shiftSnap(ROT_SNAP);
         y += ROW_STEP + 2;
 
         header(x, y, "gui.mediadisplay.opacity");
@@ -326,14 +328,8 @@ public class MediaEditorScreen extends Screen {
         x = panelX;
         y = Math.max(y, leftBottom);
         header(x, y, "gui.mediadisplay.anchor");
-        addRenderableWidget(new FlatButton(x + panelW - 64, y - 2, 64, 11,
-                () -> Component.translatable("gui.mediadisplay.anchor_default"), () -> pickAnchor(defaultAnchor()),
-                () -> working.anchor == defaultAnchor()));
         y += HEADER_STEP;
         addRenderableWidget(new AnchorSelector(x, y, () -> working.anchor, this::pickAnchor));
-        int ix = x + AnchorSelector.SIZE + 8;
-        int iw = panelW - AnchorSelector.SIZE - 8;
-        info(ix, y + (AnchorSelector.SIZE - 8) / 2, iw, () -> Component.translatable("gui.mediadisplay.anchor." + working.anchor), C_TEXT);
     }
 
     private void initVisibility() {
@@ -729,10 +725,6 @@ public class MediaEditorScreen extends Screen {
         MediaConfig d = new MediaConfig();
         d.applyDefaultSize(e.width(), e.height());
         return isX ? d.scaleX : d.scaleY;
-    }
-
-    private int defaultAnchor() {
-        return working.defaultAnchor();
     }
 
     private void pickAnchor(int anchor) {

@@ -26,7 +26,7 @@ Gotowy plik: `build/libs/mediadisplay-<wersja>.jar`. Każdy push buduje jar w Gi
 | 6. Multiplayer | Blokady, autozapis, synchronizacja, kontrola serwerowa | gotowe |
 | 7. Biblioteka | Kopiowanie, tooltip, import OP, zaznaczanie, usuwanie | gotowe |
 | 8. GIF i testy | Synchronizacja czasu, optymalizacja, testy łącza | gotowe (testy w grze) |
-| 9. Dodatki | Import wielu plików (0.8.1); miniatura i podgląd w ekwipunku, ustawienia w grze, efekty ruchu (0.9.0); podgląd w prawdziwym świecie, ALT, woda (0.9.1); własna skala okien, kamera podążająca za obrazem (0.9.2); kotwica przy krawędziach bloku, zasięg 100 (0.9.3); większy podgląd, nieruchome tło, tył lustrzany (0.9.4). Filmy odłożone | w toku |
+| 9. Dodatki | Import wielu plików (0.8.1); miniatura i podgląd w ekwipunku, ustawienia w grze, efekty ruchu (0.9.0); podgląd w prawdziwym świecie, ALT, woda (0.9.1); własna skala okien, kamera podążająca za obrazem (0.9.2); kotwica przy krawędziach bloku, zasięg 100 (0.9.3); większy podgląd, nieruchome tło, tył lustrzany (0.9.4); obrót co 15° z SHIFT (0.9.5). Filmy odłożone | w toku |
 
 ## Stawianie
 
@@ -54,7 +54,7 @@ a przy dwóch – tył *czytelny* (domyślnie; tekst czyta się normalnie z obu 
 przodu, lepsze dla niektórych zdjęć).
 Widok *Schemat* to dawny podgląd 3D na ciemnym tle (siatka, osie, blok podłoża). Krycie jest w zakładce
 *Transformacja*. Punkt zakotwiczenia: wybrany punkt obrazu trafia w ten sam punkt bloku (lewa kotwica – przy
-lewej krawędzi bloku, prawa – przy prawej, górna – przy górnej); obraz 1×1 przy każdej kotwicy pokrywa blok. Pola liczbowe: przeciąganie LPM w lewo/prawo (ALT 0,1×, SHIFT 10×), strzałki ‹ ›, dwuklik –
+lewej krawędzi bloku, prawa – przy prawej, górna – przy górnej); obraz 1×1 przy każdej kotwicy pokrywa blok. Pola liczbowe: przeciąganie LPM w lewo/prawo (ALT 0,1×, SHIFT 10×; przy obrotach SHIFT przyciąga kąt co 15°), strzałki ‹ ›, dwuklik –
 wpis, MMB – reset, ESC w trakcie przeciągania – anulowanie. CTRL+Z / CTRL+SHIFT+Z – 10 operacji, historia znika po
 zamknięciu. CTRL+V – link, pliki albo obraz ze schowka (tylko OP). Autozapis do 20 razy na sekundę.
 
