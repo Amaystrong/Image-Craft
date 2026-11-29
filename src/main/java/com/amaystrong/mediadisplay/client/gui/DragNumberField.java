@@ -21,7 +21,8 @@ import java.util.function.DoubleSupplier;
  * Wspólne pole liczbowe edytora (specyfikacja, rozdz. 04):
  * <ul>
  *     <li>LPM + ruch w lewo/prawo – zmiana wartości; kursor stoi w miejscu (ruch względny myszy),</li>
- *     <li>ALT – precyzyjnie 0,1×, SHIFT – szybko 10× (można zmieniać w trakcie ruchu),</li>
+ *     <li>ALT – precyzyjnie 0,1×, SHIFT – szybko 10× (można zmieniać w trakcie ruchu); w polach z przyciąganiem
+ *         (obroty) SHIFT zamiast przyspieszać przyciąga wartość do wielokrotności kroku, np. 15°,</li>
  *     <li>strzałki ‹ › – −1 / +1 jednostka, dwuklik – ręczny wpis, MMB – reset,</li>
  *     <li>ESC w trakcie ruchu – powrót do stanu sprzed przeciągania bez zamykania GUI,</li>
  *     <li>puszczenie LPM – zatwierdzenie; utrata fokusu zawsze zwalnia kursor.</li>
@@ -60,6 +61,10 @@ public class DragNumberField extends AbstractWidget {
     private final Listener listener;
     private final int labelWidth;
 
+    /** Krok przyciągania z SHIFT (0 – SHIFT przyspiesza 10×). */
+    private double shiftSnap;
+    private boolean lastSnap;
+
     private boolean dragging;
     private double dragStartValue;
     private double anchorX;
@@ -87,6 +92,23 @@ public class DragNumberField extends AbstractWidget {
         this.format = format;
         this.unit = unit;
         this.listener = listener;
+    }
+
+    /** SHIFT przyciąga wartość do wielokrotności {@code step} (zamiast szybkiej zmiany 10×). */
+    public DragNumberField shiftSnap(double step) {
+        this.shiftSnap = step;
+        return this;
+    }
+
+    private boolean snapping() {
+        return shiftSnap > 0 && Screen.hasShiftDown() && !Screen.hasAltDown();
+    }
+
+    /** Mnożnik ruchu: ALT 0,1×, SHIFT 10× (bez przyspieszania w polach z przyciąganiem). */
+    private double factor() {
+        if (Screen.hasAltDown()) return 0.1;
+        if (Screen.hasShiftDown() && shiftSnap <= 0) return 10.0;
+        return 1.0;
     }
 
     public boolean isDragging() {
@@ -146,10 +168,13 @@ public class DragNumberField extends AbstractWidget {
         GLFW.glfwGetCursorPos(window, cx, cy);
         double dx = cx[0] - anchorX;
         if (dx != 0 || cy[0] != anchorY) GLFW.glfwSetCursorPos(window, anchorX, anchorY);
-        if (dx == 0) return;
-        double factor = Screen.hasAltDown() ? 0.1 : Screen.hasShiftDown() ? 10.0 : 1.0;
-        accum += dx * sensitivity * factor;
-        apply(dragStartValue + accum);
+        boolean snap = snapping();
+        if (dx == 0 && snap == lastSnap) return; // samo wciśnięcie/puszczenie SHIFT też od razu zmienia wartość
+        lastSnap = snap;
+        accum += dx * sensitivity * factor();
+        double v = dragStartValue + accum;
+        if (snap) v = Math.round(v / shiftSnap) * shiftSnap;
+        apply(v);
         listener.live(this);
     }
 
@@ -188,8 +213,13 @@ public class DragNumberField extends AbstractWidget {
 
         if (mouseX < vx + ARROW_W || mouseX >= vx + vw - ARROW_W) {
             listener.begin(this);
-            double factor = Screen.hasAltDown() ? 0.1 : Screen.hasShiftDown() ? 10.0 : 1.0;
-            apply(value() + (mouseX < vx + ARROW_W ? -step : step) * factor);
+            boolean left = mouseX < vx + ARROW_W;
+            if (snapping()) { // SHIFT – do sąsiedniej wielokrotności kroku przyciągania (np. 11,3° → 15° albo 0°)
+                double k = value() / shiftSnap;
+                apply((left ? Math.ceil(k - 1e-6) - 1 : Math.floor(k + 1e-6) + 1) * shiftSnap);
+            } else {
+                apply(value() + (left ? -step : step) * factor());
+            }
             listener.commit(this);
             return true;
         }
@@ -206,6 +236,7 @@ public class DragNumberField extends AbstractWidget {
         anchorX = cx[0];
         anchorY = cy[0];
         accum = 0;
+        lastSnap = false;
         dragStartValue = value();
         dragging = true;
         listener.begin(this);
