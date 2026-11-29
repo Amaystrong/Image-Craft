@@ -159,7 +159,7 @@ public final class ClientForgeEvents {
         if (EditorCamera.capturing()) return; // zdjęcie tła edytora – sam świat, bez obrysów i osi
         MountOutlineRenderer.render(event.getPoseStack(), event.getCamera(), event.getPartialTick());
         PlacementPreview.render(event.getPoseStack(), event.getCamera(), event.getPartialTick());
-        EditorAxisRenderer.render(event.getPoseStack(), event.getCamera());
+        EditorAxisRenderer.render(event.getPoseStack(), event.getCamera(), event.getProjectionMatrix());
     }
 
     /** Komunikaty serwera MediaDisplay (import, błędy) trafiają też do linii stanu edytora i biblioteki. */

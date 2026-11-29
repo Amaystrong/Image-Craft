@@ -61,7 +61,7 @@
   "gui.mediadisplay.uploading": "Przesyłanie pliku na serwer… %s%%",
   "gui.mediadisplay.preview": "PODGLĄD",
   "gui.mediadisplay.size": "%s × %s bl.",
-  "gui.mediadisplay.grid": "Siatka / osie",
+  "gui.mediadisplay.grid": "Siatka",
   "gui.mediadisplay.view_world": "Świat",
   "gui.mediadisplay.view_schema": "Schemat",
   "gui.mediadisplay.view_hint": "LPM obrót • kółko zoom",
@@ -216,5 +216,10 @@
   "gui.mediadisplay.menu.copy_bbs": "Kopiuj link dla BBS",
   "message.mediadisplay.bbs_copied": "Skopiowano link BBS do „%s”. Wklej go w BBS.",
   "message.mediadisplay.bbs_downloading": "Pobieranie „%s”… link BBS trafi do schowka po pobraniu.",
-  "message.mediadisplay.bbs_failed": "Nie udało się utworzyć linku dla BBS do „%s” (szczegóły w logu)."
+  "message.mediadisplay.bbs_failed": "Nie udało się utworzyć linku dla BBS do „%s” (szczegóły w logu).",
+  "gui.mediadisplay.hint.rotate": "LPM: obróć widok",
+  "gui.mediadisplay.hint.zoom": "Kółko: przybliż / oddal",
+  "gui.mediadisplay.hint.move": "Shift + LPM: przesuń obraz",
+  "gui.mediadisplay.hint.scale": "Shift + kółko: skaluj obraz",
+  "gui.mediadisplay.hint.reset": "ŚPM: widok od nowa"
 }

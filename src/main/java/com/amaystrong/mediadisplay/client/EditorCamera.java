@@ -121,6 +121,22 @@ public final class EditorCamera {
         needsReset = true;
     }
 
+    /**
+     * Przesunięcie w świecie (bloki) odpowiadające przesunięciu kursora o (dx, dy) pikseli GUI
+     * w płaszczyźnie obrazu – w prawo i w górę ekranu kamery edytora.
+     */
+    public static Vector3f screenDelta(double dx, double dy) {
+        Minecraft mc = Minecraft.getInstance();
+        double screenH = mc.screen != null ? mc.screen.height : mc.getWindow().getGuiScaledHeight();
+        if (fitDistance <= 0 || screenH <= 0) return new Vector3f();
+        double t = Math.tan(Math.toRadians(fov()) / 2.0);
+        float k = (float) (2.0 * t * (fitDistance / zoom) / screenH);
+        Quaternionf rot = new Quaternionf().rotationYXZ(-yaw * Mth.DEG_TO_RAD, pitch * Mth.DEG_TO_RAD, 0f);
+        Vector3f up = rot.transform(new Vector3f(0f, 1f, 0f));
+        Vector3f left = rot.transform(new Vector3f(1f, 0f, 0f));
+        return left.mul((float) -dx * k).add(up.mul((float) -dy * k));
+    }
+
     /** Pionowy kąt widzenia kamery edytora – stały, bez efektów biegu czy wody. */
     public static double fov() {
         return Minecraft.getInstance().options.fov().get();
