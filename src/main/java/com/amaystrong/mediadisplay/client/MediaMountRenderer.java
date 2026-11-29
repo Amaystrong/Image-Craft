@@ -127,13 +127,15 @@ public class MediaMountRenderer implements BlockEntityRenderer<MediaMountBlockEn
             vertex(vc, m, x1, y1, 1f, 0f, alpha);
             vertex(vc, m, x0, y1, 0f, 0f, alpha);
         } else if (c.doubleSided || bothSides) {
-            // Odwrotna kolejność wierzchołków i odwrócone U: od tyłu obraz jest czytelny, nie lustrzany.
+            // Odwrotna kolejność wierzchołków. Domyślnie także odwrócone U: od tyłu obraz jest czytelny, nie lustrzany;
+            // z „Tył: lustrzany” U zostaje jak z przodu – prawdziwe odbicie (np. dla zdjęć).
             // Tył jednostronnego obrazu (tylko podglądy) – wyraźnie przygaszony.
             int back = c.doubleSided ? alpha : Math.max(1, Math.round(alpha * BACK_PREVIEW_ALPHA));
-            vertex(vc, m, x0, y1, 1f, 0f, back);
-            vertex(vc, m, x1, y1, 0f, 0f, back);
-            vertex(vc, m, x1, y0, 0f, 1f, back);
-            vertex(vc, m, x0, y0, 1f, 1f, back);
+            float uL = c.doubleSided && c.mirrorBack ? 0f : 1f, uR = 1f - uL;
+            vertex(vc, m, x0, y1, uL, 0f, back);
+            vertex(vc, m, x1, y1, uR, 0f, back);
+            vertex(vc, m, x1, y0, uR, 1f, back);
+            vertex(vc, m, x0, y0, uL, 1f, back);
         }
         pose.popPose();
     }

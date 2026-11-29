@@ -151,6 +151,7 @@ public final class ClientForgeEvents {
     @SubscribeEvent
     public static void onRenderLevel(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
+        if (EditorCamera.capturing()) return; // zdjęcie tła edytora – sam świat, bez obrysów i osi
         MountOutlineRenderer.render(event.getPoseStack(), event.getCamera(), event.getPartialTick());
         PlacementPreview.render(event.getPoseStack(), event.getCamera(), event.getPartialTick());
         EditorAxisRenderer.render(event.getPoseStack(), event.getCamera());

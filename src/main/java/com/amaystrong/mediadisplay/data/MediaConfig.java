@@ -56,6 +56,11 @@ public final class MediaConfig {
     /** 0..1 */
     public float opacity = 1f;
     public boolean doubleSided = true;
+    /**
+     * Tył obrazu dwustronnego jak w lustrze (prawdziwe odbicie przodu). Domyślnie wyłączone – tył jest czytelny,
+     * więc tekst czyta się normalnie z obu stron.
+     */
+    public boolean mirrorBack;
     /** 1..256 bloków */
     public int renderRange = DEFAULT_RENDER_RANGE;
 
@@ -291,6 +296,7 @@ public final class MediaConfig {
         t.putInt("anchor", anchor);
         t.putFloat("opacity", opacity);
         t.putBoolean("double", doubleSided);
+        t.putBoolean("mirror", mirrorBack);
         t.putInt("range", renderRange);
         t.putFloat("aspeed", animSpeed);
         t.putBoolean("aloop", animLoop);
@@ -330,6 +336,7 @@ public final class MediaConfig {
         opacity = t.contains("opacity") ? t.getFloat("opacity") : 1f;
         // Wersja 1 miała domyślnie jedną stronę i nie dało się tego zmienić – przechodzimy na dwie.
         doubleSided = !t.contains("double") || t.getInt("v") < 2 || t.getBoolean("double");
+        mirrorBack = t.getBoolean("mirror");
         renderRange = t.contains("range") ? t.getInt("range") : DEFAULT_RENDER_RANGE;
         animSpeed = t.contains("aspeed") ? t.getFloat("aspeed") : 1f;
         animLoop = !t.contains("aloop") || t.getBoolean("aloop");

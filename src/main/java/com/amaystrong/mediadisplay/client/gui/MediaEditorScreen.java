@@ -5,6 +5,7 @@ import com.amaystrong.mediadisplay.MediaDisplayConfig;
 import com.amaystrong.mediadisplay.block.MediaMountBlockEntity;
 import com.amaystrong.mediadisplay.block.MountTracker;
 import com.amaystrong.mediadisplay.client.ClientUpload;
+import com.amaystrong.mediadisplay.client.EditorCamera;
 import com.amaystrong.mediadisplay.client.cache.ClientPrefs;
 import com.amaystrong.mediadisplay.client.texture.AnimClock;
 import com.amaystrong.mediadisplay.client.texture.MediaTextureManager;
@@ -65,6 +66,10 @@ public class MediaEditorScreen extends Screen {
     private static final int C_ERROR = StatusLine.C_ERROR;
     private static final int C_OK_TEXT = 0xFF9BE39E;
     private static final int C_X = 0xFFFF5A5A, C_Y = 0xFF5AD25A, C_Z = 0xFF5A9BFF;
+    /** Największy rozmiar okna edytora (piksele GUI); na małym ekranie okno się zmniejsza. */
+    private static final int WIN_W = 620, WIN_H = 340;
+    /** Szerokość panelu ustawień przy dużym oknie. */
+    private static final int PANEL_W = 244;
     private static final int ROW_H = 11;
     private static final int ROW_STEP = 13;
     private static final int HEADER_STEP = 12;
@@ -120,6 +125,9 @@ public class MediaEditorScreen extends Screen {
     @Nullable
     private EditBox presetBox;
     private String presetName = "";
+    /** Wybór tyłu obrazu (czytelny / lustrzany) – aktywny tylko przy dwóch stronach. */
+    @Nullable
+    private FlatButton backReadable, backMirrored;
 
     private final PendingImport pending = new PendingImport();
     /** Czy zakładka Animacja została zbudowana dla GIF-a (zmiana materiału przebudowuje ją). */
@@ -189,9 +197,11 @@ public class MediaEditorScreen extends Screen {
         urlBox = null;
         grid = null;
         presetBox = null;
+        backReadable = null;
+        backMirrored = null;
 
-        winW = Math.min(width - 12, 440);
-        winH = Math.min(height - 10, 256);
+        winW = Math.min(width - 12, WIN_W);
+        winH = Math.min(height - 10, WIN_H);
         winX = (width - winW) / 2;
         winY = (height - winH) / 2;
 
@@ -211,7 +221,8 @@ public class MediaEditorScreen extends Screen {
         int bodyY = tabsY + 18;
         int footerY = winY + winH - 12;
         int bodyH = footerY - 4 - bodyY;
-        int previewW = Math.max(110, (int) (winW * 0.42f));
+        // Panel ustawień ma stałą szerokość, cała reszta okna to podgląd.
+        int previewW = Math.max(Math.max(110, (int) (winW * 0.42f)), winW - 20 - PANEL_W);
         preview.setBounds(winX + 6, bodyY, previewW, bodyH);
         panelX = winX + 6 + previewW + 8;
         panelY = bodyY;
@@ -334,6 +345,13 @@ public class MediaEditorScreen extends Screen {
                 () -> change(() -> working.doubleSided = false), () -> !working.doubleSided));
         addRenderableWidget(new FlatButton(x + half + 4, y, half, 12, () -> Component.translatable("gui.mediadisplay.sides_two"),
                 () -> change(() -> working.doubleSided = true), () -> working.doubleSided));
+        y += 18;
+        header(x, y, "gui.mediadisplay.back_side");
+        y += HEADER_STEP;
+        backReadable = addRenderableWidget(new FlatButton(x, y, half, 12, () -> Component.translatable("gui.mediadisplay.back_readable"),
+                () -> change(() -> working.mirrorBack = false), () -> working.doubleSided && !working.mirrorBack));
+        backMirrored = addRenderableWidget(new FlatButton(x + half + 4, y, half, 12, () -> Component.translatable("gui.mediadisplay.back_mirror"),
+                () -> change(() -> working.mirrorBack = true), () -> working.doubleSided && working.mirrorBack));
         y += 16;
         y = info(x, y, panelW, () -> Component.translatable("gui.mediadisplay.sides_info"), C_MUTED) + 6;
 
@@ -999,9 +1017,12 @@ public class MediaEditorScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        EditorCamera.captureBackdrop(); // pierwsza klatka widoku „Świat”: zdjęcie widoku postaci na tło
         if (preview.worldView()) { // okienko podglądu przezroczyste – widać w nim świat z kamery edytora
             int hx0 = preview.left(), hy0 = preview.top();
             int hx1 = hx0 + preview.width(), hy1 = hy0 + preview.height();
+            // Dookoła okna nieruchomy widok postaci – świat w tle nie jeździ razem z kamerą podglądu.
+            EditorCamera.drawBackdrop(g, width, height, hx0, hy0, hx1, hy1);
             fillAround(g, 0, 0, width, height, hx0, hy0, hx1, hy1, 0x55000000);
             fillAround(g, winX - 1, winY - 1, winX + winW + 1, winY + winH + 1, hx0, hy0, hx1, hy1, C_BORDER);
             fillAround(g, winX, winY, winX + winW, winY + winH, hx0, hy0, hx1, hy1, C_WINDOW);
@@ -1041,6 +1062,10 @@ public class MediaEditorScreen extends Screen {
             }
         }
 
+        if (backReadable != null && backMirrored != null) { // wybór tyłu ma sens tylko przy dwóch stronach
+            backReadable.active = working.doubleSided;
+            backMirrored.active = working.doubleSided;
+        }
         super.render(g, mouseX, mouseY, partialTick);
 
         // Stopka: stan (import, przesyłanie, błędy) albo podpowiedź sterowania.
