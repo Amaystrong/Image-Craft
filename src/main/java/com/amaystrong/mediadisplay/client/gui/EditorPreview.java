@@ -262,26 +262,29 @@ public class EditorPreview {
             }
         }
         // Blok mocujący.
-        box(lines, m, -0.5f, blockY0, -0.5f, 0.5f, blockY0 + 1f, 0.5f, 0xCC59CCFF);
+        box(lines, m, -0.5f, blockY0, -0.5f, 0.5f, blockY0 + 1f, 0.5f, 0x5559CCFF);
 
-        // Osie od punktu odniesienia: X czerwona, Y zielona, Z niebieska.
-        Vector3f origin = new Vector3f();
-        if (showGrid) {
-            line(lines, m, origin, new Vector3f(1, 0, 0), 0xFFFF5A5A, 1.5f, 0.5f);
-            line(lines, m, origin, new Vector3f(0, 1, 0), 0xFF5AD25A, 1.5f, 0.5f);
-            line(lines, m, origin, new Vector3f(0, 0, 1), 0xFF5A9BFF, 1.5f, 0.5f);
-        }
-
-        // Wyróżniona oś edytowanego pola – przez punkt zakotwiczenia.
+        // Osie przez punkt zakotwiczenia (X czerwona, Y zielona, Z niebieska): krótkie i przygaszone cały czas,
+        // oś pola pod kursorem – dłuższa, grubsza i jaśniejsza.
         Vector3f anchor = EditorMath.anchorPoint(c);
+        float idle = EditorMath.AxisKind.idleHalfLength(c);
+        Vector3f[] labelAt = new Vector3f[3];
+        for (EditorMath.AxisKind k : EditorMath.AxisKind.IDLE) {
+            Vector3f d = k.direction(c);
+            labelAt[k.slot()] = new Vector3f(d).mul(idle + 0.15f).add(anchor);
+            if (active != null && active.slot() == k.slot()) continue;
+            d.mul(idle);
+            line(lines, m, new Vector3f(anchor).sub(d), new Vector3f(anchor).add(d), (k.color & 0xFFFFFF) | 0x99000000, 1.5f, 0.5f);
+        }
         if (active != null) {
             Vector3f d = active.direction(c).mul(active.halfLength(c));
-            line(lines, m, new Vector3f(anchor).sub(d), new Vector3f(anchor).add(d), active.color, 2.5f, 1f);
+            line(lines, m, new Vector3f(anchor).sub(d), new Vector3f(anchor).add(d), active.highlight(), 2.5f, 1f);
+            labelAt[active.slot()] = new Vector3f(active.direction(c)).mul(active.halfLength(c) + 0.15f).add(anchor);
         }
 
         // Obrys obrazu (widoczny także przy kryciu 0% i od tyłu przy jednej stronie).
         for (int i = 0; i < 4; i++) {
-            line(lines, m, corners[i], corners[(i + 1) % 4], 0x66FFFFFF, 1f, 0.6f);
+            line(lines, m, corners[i], corners[(i + 1) % 4], 0x40FFFFFF, 1f, 0.6f);
         }
         point(lines, m, anchor, 0xFF4CAF50, 4f);
 
@@ -311,11 +314,11 @@ public class EditorPreview {
         g.flush();
         RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
 
-        // Opisy osi.
+        // Opisy osi (przy końcu osi).
         if (showGrid) {
-            label(g, font, m, new Vector3f(1.15f, 0, 0), "X", 0xFFFF5A5A);
-            label(g, font, m, new Vector3f(0, 1.15f, 0), "Y", 0xFF5AD25A);
-            label(g, font, m, new Vector3f(0, 0, 1.15f), "Z", 0xFF5A9BFF);
+            label(g, font, m, labelAt[0], "X", 0xFFFF5A5A);
+            label(g, font, m, labelAt[1], "Y", 0xFF5AD25A);
+            label(g, font, m, labelAt[2], "Z", 0xFF5A9BFF);
         }
         g.disableScissor();
 

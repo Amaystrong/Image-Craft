@@ -142,6 +142,8 @@ public class LibraryScreen extends Screen {
     private String lastClickKey;
     private long lastClickMs;
     private boolean returning;
+    /** Przejście do okna ustawień – edycja (gdy biblioteka jest z edytora) trwa dalej. */
+    private boolean openingSettings;
     private final PendingImport pending = new PendingImport();
 
     @Nullable
@@ -178,6 +180,7 @@ public class LibraryScreen extends Screen {
     protected void init() {
         UiScale.apply(this);
         menu = null;
+        openingSettings = false;
         actions.clear();
         searchBox = null;
         urlBox = null;
@@ -198,11 +201,14 @@ public class LibraryScreen extends Screen {
         sideY = top;
         sideH = buttonsY - 4 - top;
 
-        if (parent == null) { // ustawienia cache i pobierania (z edytora niedostępne – edytor musi zostać aktywny)
+        { // ustawienia cache i pobierania – także z biblioteki otwartej w edytorze (edycja trwa w tle)
             Component settings = Component.translatable("gui.mediadisplay.lib.settings");
             int sw = font.width(settings) + 10;
             addRenderableWidget(new FlatButton(winX + 6 + font.width(title) + 10, winY + 3, sw, 12, () -> settings,
-                    () -> minecraft.setScreen(new ClientSettingsScreen(this))));
+                    () -> {
+                        openingSettings = true;
+                        minecraft.setScreen(new ClientSettingsScreen(this));
+                    }));
         }
 
         // Wyszukiwanie, format, sortowanie.
@@ -700,7 +706,17 @@ public class LibraryScreen extends Screen {
     @Override
     public void removed() {
         UiScale.restore();
-        if (parent != null && !returning) parent.shutdown(); // zamknięcie z zewnątrz – edytor też się kończy
+        if (parent != null && !returning && !openingSettings) parent.shutdown(); // zamknięcie z zewnątrz – edytor też się kończy
+    }
+
+    /** Co tick okna ustawień otwartego z tej biblioteki: edycja w tle trwa (blokada, sygnał dla serwera). */
+    void tickFromSettings() {
+        if (parent != null) parent.keepAliveFromChild();
+    }
+
+    /** Okno ustawień zamknięte inaczej niż powrotem do biblioteki – edycja też się kończy. */
+    void settingsClosedExternally() {
+        if (parent != null) parent.shutdown();
     }
 
     // ================================================================== wejście

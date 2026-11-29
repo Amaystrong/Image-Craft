@@ -19,8 +19,9 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
- * Pomoce edytora w świecie (widoczne tylko dla edytującego): obrys obrazu, punkt zakotwiczenia,
- * obrys bloku mocującego i wyróżniona edytowana oś (X czerwona, Y zielona, Z niebieska).
+ * Pomoce edytora w świecie (widoczne tylko dla edytującego): słaby obrys obrazu, punkt zakotwiczenia, słaby obrys
+ * bloku mocującego i osie (X czerwona, Y zielona, Z niebieska) – krótkie cały czas, a oś pola pod kursorem dłuższa
+ * i jaśniejsza.
  */
 public final class EditorAxisRenderer {
     private EditorAxisRenderer() {}
@@ -33,12 +34,14 @@ public final class EditorAxisRenderer {
         Vec3 cam = camera.getPosition();
         MultiBufferSource.BufferSource buffers = Minecraft.getInstance().renderBuffers().bufferSource();
 
-        // Obrys bloku mocującego.
-        pose.pushPose();
-        pose.translate(-cam.x, -cam.y, -cam.z);
-        LevelRenderer.renderLineBox(pose, buffers.getBuffer(RenderType.lines()), new AABB(pos).deflate(0.002),
-                0.35f, 0.80f, 1.00f, 0.45f);
-        pose.popPose();
+        // Obrys bloku mocującego – gdy nie rysuje go już MountOutlineRenderer (Media Item w ręce).
+        if (!MountOutlineRenderer.active(Minecraft.getInstance())) {
+            pose.pushPose();
+            pose.translate(-cam.x, -cam.y, -cam.z);
+            LevelRenderer.renderLineBox(pose, buffers.getBuffer(RenderType.lines()), new AABB(pos).deflate(0.002),
+                    0.35f, 0.80f, 1.00f, MountOutlineRenderer.EDITOR_LINE_ALPHA);
+            pose.popPose();
+        }
 
         pose.pushPose();
         pose.translate(pos.getX() - cam.x, pos.getY() - cam.y, pos.getZ() - cam.z);
@@ -52,20 +55,24 @@ public final class EditorAxisRenderer {
         Vector3f[] corners = {
                 EditorMath.imagePoint(c, 0, 0), EditorMath.imagePoint(c, 1, 0),
                 EditorMath.imagePoint(c, 1, 1), EditorMath.imagePoint(c, 0, 1)};
-        for (int i = 0; i < 4; i++) line(vc, m, n, corners[i], corners[(i + 1) % 4], 0xFFFFFF, 150);
+        for (int i = 0; i < 4; i++) line(vc, m, n, corners[i], corners[(i + 1) % 4], 0xFFFFFF, 70);
         Vector3f anchor = EditorMath.anchorPoint(c);
         float k = 0.08f;
         line(vc, m, n, new Vector3f(anchor).add(-k, 0, 0), new Vector3f(anchor).add(k, 0, 0), 0x4CAF50, 255);
         line(vc, m, n, new Vector3f(anchor).add(0, -k, 0), new Vector3f(anchor).add(0, k, 0), 0x4CAF50, 255);
         line(vc, m, n, new Vector3f(anchor).add(0, 0, -k), new Vector3f(anchor).add(0, 0, k), 0x4CAF50, 255);
 
+        // Osie X/Y/Z widoczne cały czas (krótkie, przygaszone); oś pola pod kursorem – dłuższa i jaśniejsza.
         EditorMath.AxisKind axis = editor.activeAxis();
+        float idle = EditorMath.AxisKind.idleHalfLength(c);
+        for (EditorMath.AxisKind k2 : EditorMath.AxisKind.IDLE) {
+            if (axis != null && axis.slot() == k2.slot()) continue;
+            Vector3f d = k2.direction(c).mul(idle);
+            line(vc, m, n, new Vector3f(anchor).sub(d), new Vector3f(anchor).add(d), k2.color & 0xFFFFFF, 120);
+        }
         if (axis != null) {
-            Vector3f dir = axis.direction(c);
-            float half = axis.halfLength(c);
-            Vector3f a = new Vector3f(dir).mul(-half).add(anchor);
-            Vector3f b = new Vector3f(dir).mul(half).add(anchor);
-            line(vc, m, n, a, b, axis.color & 0xFFFFFF, 255);
+            Vector3f d = axis.direction(c).mul(axis.halfLength(c));
+            line(vc, m, n, new Vector3f(anchor).sub(d), new Vector3f(anchor).add(d), axis.highlight() & 0xFFFFFF, 255);
         }
         buffers.endBatch(RenderType.lines());
         pose.popPose();

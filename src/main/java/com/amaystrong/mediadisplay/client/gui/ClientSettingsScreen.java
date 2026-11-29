@@ -34,6 +34,7 @@ public class ClientSettingsScreen extends Screen {
 
     @Nullable
     private final Screen parent;
+    private boolean returning;
     private int winX, winY, winW, winH;
     private long statsAt;
     private long cacheBytes;
@@ -182,13 +183,21 @@ public class ClientSettingsScreen extends Screen {
     // ================================================================== cykl życia
 
     @Override
+    public void tick() {
+        super.tick();
+        if (parent instanceof LibraryScreen lib) lib.tickFromSettings(); // biblioteka z edytora – edycja trwa
+    }
+
+    @Override
     public void onClose() {
+        returning = true;
         if (minecraft != null) minecraft.setScreen(parent);
     }
 
     @Override
     public void removed() {
         UiScale.restore();
+        if (!returning && parent instanceof LibraryScreen lib) lib.settingsClosedExternally();
     }
 
     @Override

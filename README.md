@@ -26,7 +26,7 @@ Gotowy plik: `build/libs/mediadisplay-<wersja>.jar`. Każdy push buduje jar w Gi
 | 6. Multiplayer | Blokady, autozapis, synchronizacja, kontrola serwerowa | gotowe |
 | 7. Biblioteka | Kopiowanie, tooltip, import OP, zaznaczanie, usuwanie | gotowe |
 | 8. GIF i testy | Synchronizacja czasu, optymalizacja, testy łącza | gotowe (testy w grze) |
-| 9. Dodatki | Import wielu plików (0.8.1); miniatura i podgląd w ekwipunku, ustawienia w grze, efekty ruchu (0.9.0); podgląd w prawdziwym świecie, ALT, woda (0.9.1); własna skala okien, kamera podążająca za obrazem (0.9.2); kotwica przy krawędziach bloku, zasięg 100 (0.9.3); większy podgląd, nieruchome tło, tył lustrzany (0.9.4); obrót co 15° z SHIFT (0.9.5); podgląd obrazów na suficie, widok przez zasłaniające bloki (0.9.6); pełne teksty w ustawieniach (0.9.7); „Kopiuj ścieżkę” w bibliotece (0.9.8); „Kopiuj link dla BBS” (0.9.9). Filmy odłożone | w toku |
+| 9. Dodatki | Import wielu plików (0.8.1); miniatura i podgląd w ekwipunku, ustawienia w grze, efekty ruchu (0.9.0); podgląd w prawdziwym świecie, ALT, woda (0.9.1); własna skala okien, kamera podążająca za obrazem (0.9.2); kotwica przy krawędziach bloku, zasięg 100 (0.9.3); większy podgląd, nieruchome tło, tył lustrzany (0.9.4); obrót co 15° z SHIFT (0.9.5); podgląd obrazów na suficie, widok przez zasłaniające bloki (0.9.6); pełne teksty w ustawieniach (0.9.7); „Kopiuj ścieżkę” w bibliotece (0.9.8); „Kopiuj link dla BBS” (0.9.9); słabsze obrysy, osie widoczne cały czas, ustawienia z biblioteki edytora (0.9.10). Filmy odłożone | w toku |
 
 ## Stawianie
 
@@ -51,8 +51,8 @@ Obraz jest na środku okienka także na suficie i na podłodze (kamera przesuwa 
 obracać). Gdy między kamerą a obrazem są bloki (np. podłoga pod obrazem na suficie przy oddalaniu), w podglądzie
 są wycinane – widać obraz zamiast czarnego ekranu.
 Dookoła okna edytora widać nieruchomy widok postaci z chwili otwarcia – świat w tle nie jeździ razem z kamerą podglądu.
-Okno edytora ma do 620×340 pikseli GUI; panel ustawień ma stałą szerokość, resztę zajmuje podgląd. W świecie widać też obrys obrazu, punkt zakotwiczenia i edytowaną
-oś; tył jednostronnego obrazu jest w trakcie edycji półprzezroczysty. Zakładka *Widoczność*: jedna albo dwie strony,
+Okno edytora ma do 620×340 pikseli GUI; panel ustawień ma stałą szerokość, resztę zajmuje podgląd. W świecie widać też słaby obrys obrazu i bloku (w edytorze obrysy i wypełnienie są przygaszone), punkt zakotwiczenia
+oraz osie X/Y/Z – krótkie i przygaszone cały czas, a oś pola pod kursorem dłuższa i jaśniejsza; tył jednostronnego obrazu jest w trakcie edycji półprzezroczysty. Zakładka *Widoczność*: jedna albo dwie strony,
 a przy dwóch – tył *czytelny* (domyślnie; tekst czyta się normalnie z obu stron) albo *lustrzany* (prawdziwe odbicie
 przodu, lepsze dla niektórych zdjęć).
 Widok *Schemat* to dawny podgląd 3D na ciemnym tle (siatka, osie, blok podłoża). Krycie jest w zakładce
@@ -82,7 +82,7 @@ CTRL+Z. Widok *Schemat* w edytorze pokazuje obraz bez efektów (łatwiej ustawi�
 Ikona Media Item w ekwipunku i na pasku pokazuje miniaturę przypisanego obrazu; po najechaniu kursorem dymek ma
 powiększony podgląd (GIF animowany) i nazwę pliku (przyciętą do szerokości obrazu).
 
-Ustawienia klienta: przycisk *Ustawienia* w bibliotece (otwartej SHIFT+PPM) albo *Konfiguracja* przy MediaDisplay na
+Ustawienia klienta: przycisk *Ustawienia* w bibliotece (także otwartej z edytora – edycja trwa w tle) albo *Konfiguracja* przy MediaDisplay na
 liście modów. Zajęte miejsce i liczba plików w cache, limit cache (512 MB, 1, 2, 5, 10 GB, bez limitu; domyślnie
 2 GB), automatyczne pobieranie całej biblioteki, wskaźnik pobierania, pamięć na jeden GIF, skala okien moda i
 *Wyczyść cache* (drugie kliknięcie potwierdza; z serwera nic nie znika, potrzebne pliki pobiorą się ponownie).
