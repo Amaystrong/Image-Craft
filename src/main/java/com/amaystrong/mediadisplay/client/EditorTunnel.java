@@ -32,9 +32,8 @@ public final class EditorTunnel {
     private static final double EYE_RADIUS = 0.6;
     /** Ile pozycji najwyżej sprawdzać (ochrona przed bardzo dalekim oddaleniem). */
     private static final int MAX_VOLUME = 400_000;
-    /** Pół boku sprawdzanego sześcianu – odrobinę mniej niż 0,5, żeby bloki stykające się z bryłą tylko krawędzią (np. ziemia
-     * na wysokości dolnej krawędzi obrazu) nie znikały. */
-    private static final double HALF = 0.47;
+    /** Jak głęboko (w blokach) blok musi zachodzić na ostrosłup widoku, żeby zniknąć. */
+    private static final double TOUCH = 0.02;
     private static final int UPDATE_FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
 
     /** Schowane bloki i ich stan sprzed schowania. */
@@ -51,7 +50,7 @@ public final class EditorTunnel {
      * Aktualizacja tunelu dla kamery w {@code eye} i obrazu o narożnikach {@code corners} (świat, kolejność obwodu).
      * Liczone ponownie, gdy kamera się przesunie albo co kilka klatek.
      */
-    public static void update(ClientLevel level, Vec3 eye, Vector3f[] corners, float margin, BlockPos mountPos, AABB playerBox) {
+    public static void update(ClientLevel level, Vec3 eye, Vector3f[] corners, float depth, BlockPos mountPos, AABB playerBox) {
         if (hiddenIn != null && hiddenIn != level) forget();
         boolean moved = lastEye == null || lastEye.distanceToSqr(eye) > 0.01;
         if (!moved && ++framesSinceUpdate < 10) return;
@@ -59,7 +58,7 @@ public final class EditorTunnel {
         lastEye = eye;
 
         Set<BlockPos> wanted = new HashSet<>();
-        pyramid(level, eye, corners, margin, wanted);
+        pyramid(level, eye, corners, depth, wanted);
         // Bloki przy oku kamery (kamera w ścianie, bliska płaszczyzna).
         BlockPos eyeBlock = BlockPos.containing(eye);
         for (BlockPos p : BlockPos.betweenClosed(eyeBlock.offset(-1, -1, -1), eyeBlock.offset(1, 1, 1))) {
@@ -91,41 +90,54 @@ public final class EditorTunnel {
     }
 
     /**
-     * Dokładny tunel: chowane są tylko bloki, których sześcian przecina ostrosłup od oka kamery do obrazu
-     * (powiększonego o {@code margin} – ramka, poświata, wytłoczenie), i to tylko przed płaszczyzną obrazu.
-     * Bloki, które obrazu nie zasłaniają (np. ziemia pod nim przy widoku z góry), zostają; zasłaniające
-     * – także te tuż przy ścianie – znikają w całości, bez luk między próbkami.
+     * Dokładny tunel: chowane są tylko bloki, których sześcian naprawdę zachodzi na ostrosłup od oka kamery do obrazu
+     * (przy wytłoczeniu – do ściany bryły bliższej kamery). Test rozdzielających osi (SAT) jest dokładny: blok, który
+     * tylko dotyka obrazu krawędzią albo ścianą (ziemia pod obrazem, ściana za nim), nie znika – w odróżnieniu od
+     * prostego testu płaszczyzn z 0.9.18, który przy rogach ostrosłupa dawał fałszywe trafienia.
      */
-    private static void pyramid(ClientLevel level, Vec3 eye, Vector3f[] corners, float margin, Set<BlockPos> out) {
-        Vec3[] c = new Vec3[4];
-        for (int i = 0; i < 4; i++) c[i] = new Vec3(corners[i].x, corners[i].y, corners[i].z);
-        Vec3 ex = c[1].subtract(c[0]), ey = c[3].subtract(c[0]);
-        double lx = ex.length(), ly = ey.length();
-        if (lx < 1e-4 || ly < 1e-4) return;
-        Vec3 ux = ex.scale(1 / lx), uy = ey.scale(1 / ly);
-        // Prostokąt powiększony o zapas.
-        Vec3 o = c[0].subtract(ux.scale(margin)).subtract(uy.scale(margin));
-        Vec3 bx = ux.scale(lx + 2 * margin), by = uy.scale(ly + 2 * margin);
-        Vec3[] r = {o, o.add(bx), o.add(bx).add(by), o.add(by)};
-        Vec3 n = ex.cross(ey).normalize();
-        double eyeH = eye.subtract(c[0]).dot(n);
+    private static void pyramid(ClientLevel level, Vec3 eye, Vector3f[] corners, float depth, Set<BlockPos> out) {
+        Vec3[] r = new Vec3[4];
+        for (int i = 0; i < 4; i++) r[i] = new Vec3(corners[i].x, corners[i].y, corners[i].z);
+        Vec3 ex = r[1].subtract(r[0]), ey = r[3].subtract(r[0]);
+        if (ex.lengthSqr() < 1e-8 || ey.lengthSqr() < 1e-8) return;
+        Vec3 front = ex.cross(ey).normalize(); // przód obrazu (narożniki przeciwnie do wskazówek zegara od przodu)
+        if (depth > 0f && eye.subtract(r[0]).dot(front) > 0) { // kamera od przodu bryły – podstawa w przedniej ścianie
+            Vec3 off = front.scale(depth);
+            for (int i = 0; i < 4; i++) r[i] = r[i].add(off);
+        }
+        Vec3 n = front;
+        double eyeH = eye.subtract(r[0]).dot(n);
         if (eyeH < 0) {
             n = n.scale(-1);
             eyeH = -eyeH;
         }
         if (eyeH < 0.05) return;
-        Vec3 mid = r[0].add(r[2]).scale(0.5);
-        // Płaszczyzny ostrosłupa: 4 boczne przez oko i krawędzie prostokąta, plus płaszczyzna obrazu (od przodu).
-        Vec3[] pn = new Vec3[5];
-        double[] pd = new double[5];
-        for (int i = 0; i < 4; i++) {
-            Vec3 nn = r[i].subtract(eye).cross(r[(i + 1) % 4].subtract(eye));
-            if (nn.dot(mid.subtract(eye)) < 0) nn = nn.scale(-1);
-            pn[i] = nn.normalize();
-            pd[i] = pn[i].dot(eye);
+
+        // Osie: 3 osie sześcianu, 5 ścian ostrosłupa i iloczyny wektorowe krawędzi (sześcian × ostrosłup).
+        Vec3[] edges = {r[0].subtract(eye), r[1].subtract(eye), r[2].subtract(eye), r[3].subtract(eye), ex, ey};
+        Vec3[] boxAxes = {new Vec3(1, 0, 0), new Vec3(0, 1, 0), new Vec3(0, 0, 1)};
+        java.util.List<Vec3> axes = new java.util.ArrayList<>(26);
+        java.util.Collections.addAll(axes, boxAxes);
+        axes.add(n);
+        for (int i = 0; i < 4; i++) axes.add(edges[i].cross(edges[(i + 1) % 4]));
+        for (Vec3 ba : boxAxes) for (Vec3 e : edges) axes.add(ba.cross(e));
+        Vec3[] verts = {eye, r[0], r[1], r[2], r[3]};
+        int na = 0;
+        double[] ax = new double[axes.size()], ay = new double[axes.size()], az = new double[axes.size()];
+        double[] pMin = new double[axes.size()], pMax = new double[axes.size()];
+        for (Vec3 a : axes) {
+            double len = a.length();
+            if (len < 1e-6) continue;
+            double x = a.x / len, y = a.y / len, z = a.z / len;
+            double lo = Double.MAX_VALUE, hi = -Double.MAX_VALUE;
+            for (Vec3 v : verts) {
+                double d = x * v.x + y * v.y + z * v.z;
+                lo = Math.min(lo, d);
+                hi = Math.max(hi, d);
+            }
+            ax[na] = x; ay[na] = y; az[na] = z; pMin[na] = lo; pMax[na] = hi;
+            na++;
         }
-        pn[4] = n;
-        pd[4] = n.dot(c[0]) + 0.02; // sześcian musi wystawać przed płaszczyznę obrazu (ściana pod obrazem zostaje)
 
         double minX = eye.x, minY = eye.y, minZ = eye.z, maxX = eye.x, maxY = eye.y, maxZ = eye.z;
         for (Vec3 q : r) {
@@ -138,14 +150,14 @@ public final class EditorTunnel {
         for (BlockPos p : BlockPos.betweenClosed(lo, hi)) {
             if (out.size() >= MAX_BLOCKS) return;
             double cx = p.getX() + 0.5, cy = p.getY() + 0.5, cz = p.getZ() + 0.5;
-            boolean inside = true;
-            for (int i = 0; i < 5 && inside; i++) {
-                Vec3 nn = pn[i];
-                // Najdalszy w stronę normalnej wierzchołek sześcianu – jeśli i on jest na zewnątrz, cały jest na zewnątrz.
-                double reach = HALF * (Math.abs(nn.x) + Math.abs(nn.y) + Math.abs(nn.z));
-                inside = nn.x * cx + nn.y * cy + nn.z * cz + reach > pd[i];
+            boolean overlap = true;
+            for (int i = 0; i < na && overlap; i++) {
+                double c = ax[i] * cx + ay[i] * cy + az[i] * cz;
+                double ext = 0.5 * (Math.abs(ax[i]) + Math.abs(ay[i]) + Math.abs(az[i]));
+                // Musi zachodzić wyraźnie (TOUCH), samo stykanie się krawędzią lub ścianą nie wystarcza.
+                overlap = c + ext > pMin[i] + TOUCH && c - ext < pMax[i] - TOUCH;
             }
-            if (!inside) continue;
+            if (!overlap) continue;
             BlockState st = HIDDEN.get(p);
             if (st == null) st = level.getBlockState(p);
             if (!st.isAir()) out.add(p.immutable());

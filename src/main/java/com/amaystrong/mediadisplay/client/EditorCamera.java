@@ -235,12 +235,7 @@ public final class EditorCamera {
         float viewPitch = pitch;
 
         // Bloki zasłaniające obraz znikają na czas podglądu (tylko u edytującego) – bez cięcia całego świata.
-        float margin = c.scaleZ; // bez zapasu: ziemia tuż pod dolną krawędzią obrazu nie znika
-        if (c.frameOn) {
-            margin += c.frameGap + c.frameThickness;
-            if (c.frameGlow > 0f || c.frameStyle == MediaConfig.FRAME_NEON) margin += (c.frameThickness + 0.04f) * 2.6f;
-        }
-        EditorTunnel.update(mc.level, eyePos, corners, margin, pos, player.getBoundingBox());
+        EditorTunnel.update(mc.level, eyePos, corners, c.scaleZ, pos, player.getBoundingBox());
         if (!cullOverride) { // kamera bywa w środku bloków – bez pomijania „zasłoniętych” sekcji świata
             cullOverride = true;
             savedSmartCull = mc.smartCull;
