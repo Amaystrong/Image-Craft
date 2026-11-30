@@ -91,6 +91,11 @@ public final class DownloadManager {
     private static int tickCounter;
     private static int pausedTicks;
     private static boolean diskFull;
+    /** Po zapełnieniu dysku pobieranie próbuje ponownie co tyle ms (gracz mógł zwolnić miejsce). */
+    private static final long DISK_RETRY_MS = 60_000;
+    private static long diskFullSince;
+    /** Komunikat o pełnym dysku pokazany – bez powtarzania przy kolejnych próbach. */
+    private static boolean diskWarned;
     private static Vec3 lastPos;
 
     // Statystyki do wskaźnika HUD
@@ -137,7 +142,10 @@ public final class DownloadManager {
         if (mc.screen instanceof ReceivingLevelScreen) pausedTicks = Math.max(pausedTicks, 20);
 
         if (tickCounter++ % 20 == 0) rebuild(mc, player);
-        if (diskFull) return;
+        if (diskFull) {
+            if (now - diskFullSince < DISK_RETRY_MS) return;
+            diskFull = false; // ponowna próba
+        }
         if (pausedTicks > 0) {
             pausedTicks--;
             return;
@@ -313,6 +321,7 @@ public final class DownloadManager {
             onDiskError(e);
             return;
         }
+        diskWarned = false; // zapis się udał – przy kolejnym zapełnieniu znów komunikat
         j.received += p.data().length;
         sessionDoneBytes += p.data().length;
         bytesThisSecond += p.data().length;
@@ -386,6 +395,9 @@ public final class DownloadManager {
     private static void onDiskError(IOException e) {
         if (diskFull) return;
         diskFull = true;
+        diskFullSince = System.currentTimeMillis();
+        if (diskWarned) return;
+        diskWarned = true;
         MediaDisplay.LOGGER.error("Blad zapisu cache MediaDisplay", e);
         Minecraft mc = Minecraft.getInstance();
         if (mc.player != null) mc.player.displayClientMessage(Component.translatable("error.mediadisplay.disk_full"), false);
@@ -422,6 +434,7 @@ public final class DownloadManager {
         PROTECTED.clear();
         REQUESTED.clear();
         diskFull = false;
+        diskWarned = false;
         pausedTicks = 0;
         lastPos = null;
         sessionTotalBytes = sessionDoneBytes = 0;

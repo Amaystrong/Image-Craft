@@ -75,8 +75,8 @@ public final class EditorAxisRenderer {
                 (float) (pos.getY() + (c.attach == MediaConfig.ATTACH_CEILING ? 1.0 : 0.0) - cam.y), (float) (pos.getZ() + 0.5 - cam.z));
         float yawRad = c.baseYaw * Mth.DEG_TO_RAD;
         Vector3f anchorRel = new Vector3f(anchor).rotateY(yawRad).add(origin);
-        Vector3f[] tipsRel = new Vector3f[3];
-        for (int i = 0; i < 3; i++) tipsRel[i] = new Vector3f(tips[i]).rotateY(yawRad).add(origin);
+        Vector3f[] tipsRel = new Vector3f[4];
+        for (int i = 0; i < 4; i++) tipsRel[i] = tips[i] == null ? null : new Vector3f(tips[i]).rotateY(yawRad).add(origin);
         AxisOverlay.capture(projection, view, anchorRel, tipsRel, axis);
         buffers.endBatch(RenderType.lines());
         pose.popPose();

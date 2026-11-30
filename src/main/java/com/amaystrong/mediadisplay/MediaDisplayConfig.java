@@ -38,7 +38,7 @@ public final class MediaDisplayConfig {
         b.pop();
         b.push("media");
         MAX_FILE_SIZE_MB = b.comment("Maksymalny rozmiar importowanego pliku (MB)").defineInRange("maxFileSizeMb", 20, 1, 512);
-        MAX_IMAGE_DIMENSION = b.comment("Maksymalna szerokosc/wysokosc obrazu (px)").defineInRange("maxImageDimension", 4096, 64, 16384);
+        MAX_IMAGE_DIMENSION = b.comment("Maksymalna szerokosc/wysokosc obrazu (px); wiecej niz 8192 nie wyswietli sie u graczy").defineInRange("maxImageDimension", 4096, 64, 8192);
         MAX_GIF_FRAMES = b.comment("Maksymalna liczba klatek GIF").defineInRange("maxGifFrames", 500, 1, 5000);
         MAX_GIF_DECODED_MB = b.comment("Maksymalna pamiec GIF-a po zdekodowaniu (MB)").defineInRange("maxGifDecodedMb", 256, 16, 4096);
         IMPORT_COOLDOWN_SECONDS = b.comment("Minimalny odstep miedzy importami jednego gracza (s)").defineInRange("importCooldownSeconds", 3, 0, 600);

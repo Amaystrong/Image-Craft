@@ -152,8 +152,14 @@ public final class PresetLibrary {
         }
     }
 
+    /** Pakiet mieści najwyżej {@link ModNetwork#MAX_IDS} usuniętych identyfikatorów – dłuższa lista idzie w kilku paczkach. */
     private static void broadcast(List<Preset> added, List<String> removed) {
-        ModNetwork.CHANNEL.send(PacketDistributor.ALL.noArg(), new PresetSyncPacket(false, added, removed));
+        int i = 0;
+        do {
+            List<String> page = removed.subList(i, Math.min(removed.size(), i + ModNetwork.MAX_IDS));
+            ModNetwork.CHANNEL.send(PacketDistributor.ALL.noArg(), new PresetSyncPacket(false, i == 0 ? added : List.of(), List.copyOf(page)));
+            i += ModNetwork.MAX_IDS;
+        } while (i < removed.size());
     }
 
     // ------------------------------------------------------------------ zapis

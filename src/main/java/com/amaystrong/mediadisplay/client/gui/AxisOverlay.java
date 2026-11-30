@@ -12,16 +12,20 @@ import org.joml.Vector4f;
 
 /**
  * Osie X/Y/Z w podglądzie edytora rysowane na wierzchu (bez testu głębi – widać je także w ziemi):
- * od punktu zakotwiczenia, z literą w małej ramce na końcu. Oś pola pod kursorem jest grubsza, dłuższa i jaśniejsza.
+ * od punktu zakotwiczenia, z literą w małej ramce na końcu. Oś pola pod kursorem jest odrobinę grubsza, jaśniejsza
+ * i dłuższa – w obie strony od punktu zakotwiczenia.
  * W widoku „Świat” punkty są rzutowane w trakcie rysowania świata, a rysowane w oknie edytora.
  */
 public final class AxisOverlay {
     private static final String[] LETTERS = {"X", "Y", "Z"};
     private static final int[] COLORS = {0xFFFF5A5A, 0xFF5AD25A, 0xFF5A9BFF};
 
-    /** Rzut z ostatniej klatki świata: [0] punkt zakotwiczenia, [1..3] końce osi X/Y/Z – współrzędne NDC. */
-    private static final float[][] NDC = new float[4][2];
-    private static final boolean[] VISIBLE = new boolean[4];
+    /** Grubość osi: zwykłej i tej pod kursorem (różnica ma być delikatna). */
+    private static final float IDLE_THICKNESS = 1.5f, HOT_THICKNESS = 2f;
+
+    /** Rzut z ostatniej klatki świata: [0] punkt zakotwiczenia, [1..3] końce osi X/Y/Z, [4] drugi koniec osi pod kursorem – NDC. */
+    private static final float[][] NDC = new float[5][2];
+    private static final boolean[] VISIBLE = new boolean[5];
     private static int activeSlot = -1;
     private static boolean captured;
 
@@ -32,14 +36,21 @@ public final class AxisOverlay {
         return EditorMath.AxisKind.OFFSET_X.halfLength(c) * 0.45f;
     }
 
-    /** Kierunki i długości osi: oś pola pod kursorem zastępuje swoją krótką osią tego samego koloru. */
+    /**
+     * Kierunki i długości osi: oś pola pod kursorem zastępuje swoją krótką osią tego samego koloru.
+     * [3] – drugi koniec osi pod kursorem (po przeciwnej stronie punktu zakotwiczenia) albo null.
+     */
     public static Vector3f[] tips(MediaConfig c, Vector3f anchor, @Nullable EditorMath.AxisKind active) {
-        Vector3f[] tips = new Vector3f[3];
+        Vector3f[] tips = new Vector3f[4];
         float idle = idleLength(c);
         for (EditorMath.AxisKind k : EditorMath.AxisKind.IDLE) {
             tips[k.slot()] = k.direction(c).mul(idle).add(anchor);
         }
-        if (active != null) tips[active.slot()] = active.direction(c).mul(active.halfLength(c)).add(anchor);
+        if (active != null) {
+            float half = active.halfLength(c);
+            tips[active.slot()] = active.direction(c).mul(half).add(anchor);
+            tips[3] = active.direction(c).mul(-half).add(anchor);
+        }
         return tips;
     }
 
@@ -51,6 +62,8 @@ public final class AxisOverlay {
         Matrix4f pv = new Matrix4f(projection).mul(view);
         project(pv, anchorRel, 0);
         for (int i = 0; i < 3; i++) project(pv, tipsRel[i], i + 1);
+        VISIBLE[4] = false;
+        if (tipsRel.length > 3 && tipsRel[3] != null) project(pv, tipsRel[3], 4);
         activeSlot = active == null ? -1 : active.slot();
         captured = true;
     }
@@ -76,13 +89,17 @@ public final class AxisOverlay {
             if (!VISIBLE[i + 1]) continue;
             tips[i] = new float[]{(NDC[i + 1][0] + 1f) * 0.5f * screenW, (1f - NDC[i + 1][1]) * 0.5f * screenH};
         }
-        draw(g, font, ax, ay, tips, activeSlot);
+        float[] tail = VISIBLE[4] ? new float[]{(NDC[4][0] + 1f) * 0.5f * screenW, (1f - NDC[4][1]) * 0.5f * screenH} : null;
+        draw(g, font, ax, ay, tips, tail, activeSlot);
     }
 
     // ------------------------------------------------------------------ rysowanie (oba widoki)
 
-    /** @param tips końce osi w pikselach okna (null – oś za kamerą) */
-    public static void draw(GuiGraphics g, Font font, float ax, float ay, float[][] tips, int active) {
+    /**
+     * @param tips końce osi w pikselach okna (null – oś za kamerą)
+     * @param tail drugi koniec osi pod kursorem (null – brak albo za kamerą; wtedy oś zaczyna się w punkcie zakotwiczenia)
+     */
+    public static void draw(GuiGraphics g, Font font, float ax, float ay, float[][] tips, @Nullable float[] tail, int active) {
         g.pose().pushPose();
         g.pose().translate(0f, 0f, 300f);
         Matrix4f m = g.pose().last().pose();
@@ -93,7 +110,8 @@ public final class AxisOverlay {
                 if (tips[i] == null || (i == active) != (pass == 1)) continue;
                 boolean hot = i == active;
                 int color = hot ? brighter(COLORS[i]) : (COLORS[i] & 0x00FFFFFF) | 0xD0000000;
-                line(vc, m, ax, ay, tips[i][0], tips[i][1], hot ? 3f : 1.5f, color);
+                float sx = hot && tail != null ? tail[0] : ax, sy = hot && tail != null ? tail[1] : ay;
+                line(vc, m, sx, sy, tips[i][0], tips[i][1], hot ? HOT_THICKNESS : IDLE_THICKNESS, color);
             }
         }
         g.flush();

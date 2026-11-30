@@ -373,7 +373,12 @@ public class EditorPreview {
             Vector4f q = transform(m, axisTips[i]);
             tips2d[i] = new float[]{q.x, q.y};
         }
-        AxisOverlay.draw(g, font, pa.x, pa.y, tips2d, active == null ? -1 : active.slot());
+        float[] tail2d = null;
+        if (axisTips[3] != null) {
+            Vector4f q = transform(m, axisTips[3]);
+            tail2d = new float[]{q.x, q.y};
+        }
+        AxisOverlay.draw(g, font, pa.x, pa.y, tips2d, tail2d, active == null ? -1 : active.slot());
         g.disableScissor();
 
         // Nagłówek i stopka podglądu.
