@@ -69,6 +69,8 @@ public final class EditorCamera {
     private static final double MAX_LAG = 0.08;
     /** Gdy obraz rośnie, kamera od razu odsuwa się co najmniej na tyle, żeby obraz zajmował najwyżej ~89% okienka. */
     private static final double MIN_FIT_RATIO = 0.9;
+    /** Zoom po otwarciu i po resecie (MMB): poniżej 1 – kamera trochę dalej, widać więcej otoczenia. */
+    private static final float RESET_ZOOM = 0.75f;
 
     @Nullable
     private static CameraEntity camera;
@@ -79,7 +81,7 @@ public final class EditorCamera {
     private static CameraType savedType;
 
     private static float yaw, pitch;
-    private static float zoom = 1f;
+    private static float zoom = RESET_ZOOM;
     private static final Vector3f target = new Vector3f();
     private static double fitDistance = -1;
     private static boolean needsReset;
@@ -94,6 +96,8 @@ public final class EditorCamera {
     private static boolean capturing;
     private static boolean savedHideGui;
 
+    /** Środek okienka podglądu w ekranie (NDC −1..1) – tam przesuwany jest środek perspektywy. */
+    private static float lensX, lensY;
     /** Odległość bliskiej płaszczyzny obcinania w tej klatce (0 – zwykła). */
     private static float nearClip;
     /** Czy wyłączyliśmy pomijanie zasłoniętych sekcji świata (kamera bywa w środku bloków). */
@@ -197,7 +201,7 @@ public final class EditorCamera {
             boolean first = owner != preview;
             owner = preview;
             needsReset = false;
-            zoom = 1f;
+            zoom = RESET_ZOOM;
             faceImage(c, center, player);
             if (first) {
                 target.set(center);
@@ -218,25 +222,19 @@ public final class EditorCamera {
         }
         lastFrameMs = now;
 
-        // Osie kamery jak w grze (Camera.setRotation): przód, góra i lewo ekranu.
+        // Kierunek patrzenia kamery jak w grze (Camera.setRotation).
         Quaternionf rot = new Quaternionf().rotationYXZ(-yaw * Mth.DEG_TO_RAD, pitch * Mth.DEG_TO_RAD, 0f);
         Vector3f fwd = rot.transform(new Vector3f(0f, 0f, 1f));
-        Vector3f up = rot.transform(new Vector3f(0f, 1f, 0f));
-        Vector3f left = rot.transform(new Vector3f(1f, 0f, 0f));
         double distance = fitDistance / zoom;
 
-        // Środek okienka podglądu w ekranie (−1..1). Kamera patrzy równolegle do osi orbity, a jest przesunięta
-        // w bok i w pionie tak, żeby obraz wypadł na środku okienka – bez obracania, więc także dla obrazów
-        // na suficie i podłodze (patrząc pionowo w górę albo w dół obrót kamery nie przesuwa obrazu w bok).
+        // Kamera stoi dokładnie na wprost obrazu, a środek perspektywy jest przesunięty na środek okienka podglądu
+        // (przesunięcie obiektywu w macierzy rzutowania, applyProjection). Dzięki temu blok i obraz widać z tego
+        // samego kąta – wcześniej kamera była przesunięta w bok, więc bliższe obiekty wyglądały jak oglądane z ukosa.
         double cx = preview.left() + preview.width() / 2.0, cy = preview.top() + preview.height() / 2.0;
-        double nx = (cx - screenW / 2.0) / (screenW / 2.0);
-        double ny = (screenH / 2.0 - cy) / (screenH / 2.0);
-        double sideShift = nx * t * aspect * distance, upShift = ny * t * distance;
+        lensX = (float) ((cx - screenW / 2.0) / (screenW / 2.0));
+        lensY = (float) ((screenH / 2.0 - cy) / (screenH / 2.0));
         // Kamera swobodnie przechodzi przez bloki – oddalanie działa także, gdy za nią jest ściana.
-        Vec3 eyePos = new Vec3(
-                target.x - fwd.x * distance + left.x * sideShift - up.x * upShift,
-                target.y - fwd.y * distance + left.y * sideShift - up.y * upShift,
-                target.z - fwd.z * distance + left.z * sideShift - up.z * upShift);
+        Vec3 eyePos = new Vec3(target.x - fwd.x * distance, target.y - fwd.y * distance, target.z - fwd.z * distance);
         float viewYaw = yaw;
         float viewPitch = pitch;
 
@@ -298,11 +296,21 @@ public final class EditorCamera {
     }
 
     /**
-     * Wywoływane po narysowaniu nieba: przesuwa bliską płaszczyznę obcinania w macierzy rzutowania świata
-     * (bloki, byty, chmury), gdy obraz jest zasłonięty. Niebo zostaje bez zmian.
+     * Wywoływane po narysowaniu nieba: przesuwa środek perspektywy na środek okienka podglądu i bliską płaszczyznę
+     * obcinania (gdy obraz jest zasłonięty) w macierzy rzutowania świata (bloki, byty, chmury, osie).
+     * Niebo zostaje bez zmian – jest jednolite w poziomie, a przesunięcie w pionie jest niewielkie.
      */
-    public static void applyNearClip(Matrix4f projection) {
-        if (!active || nearClip <= 0f) return;
+    public static void applyProjection(Matrix4f projection) {
+        if (!active) return;
+        if (lensX != 0f || lensY != 0f) {
+            projection.set(new Matrix4f().translation(lensX, lensY, 0f).mul(projection));
+        }
+        applyNearClip(projection);
+        RenderSystem.setProjectionMatrix(new Matrix4f(projection), VertexSorting.DISTANCE_TO_ORIGIN);
+    }
+
+    private static void applyNearClip(Matrix4f projection) {
+        if (nearClip <= 0f) return;
         float m22 = projection.m22(), m32 = projection.m32();
         if (Math.abs(m22 - 1f) < 1e-6f || Math.abs(m22 + 1f) < 1e-6f) return;
         float near = m32 / (m22 - 1f), far = m32 / (m22 + 1f);
@@ -311,7 +319,6 @@ public final class EditorCamera {
         if (!(n > near)) return;
         projection.m22((far + n) / (n - far));
         projection.m32(2f * far * n / (n - far));
-        RenderSystem.setProjectionMatrix(new Matrix4f(projection), VertexSorting.DISTANCE_TO_ORIGIN);
     }
 
     /**

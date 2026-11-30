@@ -395,7 +395,10 @@ public class EditorPreview {
         drawHints(g, font);
     }
 
-    /** Podpowiedzi sterowania, gdy kursor jest nad podglądem. */
+    /** Skala podpowiedzi sterowania – drobny tekst, który nie zasłania podglądu. */
+    private static final float HINT_SCALE = 0.6f;
+
+    /** Podpowiedzi sterowania, gdy kursor jest nad podglądem: małe i jednakowo półprzezroczyste. */
     private void drawHints(GuiGraphics g, Font font) {
         if (!isInside(mouseX, mouseY) || rotating || moving || mouseY < y + 16) return;
         String[] keys = {"rotate", "zoom", "move", "scale", "reset"};
@@ -406,13 +409,16 @@ public class EditorPreview {
             lines[i] = Component.translatable("gui.mediadisplay.hint." + keys[i]);
             maxW = Math.max(maxW, font.width(lines[i]));
         }
-        int bx = x + 4, by = y + 19;
-        if (bx + maxW + 6 > x + w - 2 || by + keys.length * lineH + 4 > y + h - 16) return; // za mały podgląd
+        // Wymiary w jednostkach przed skalowaniem; na ekranie zajmują HINT_SCALE tego.
+        int boxW = maxW + 6, boxH = keys.length * lineH + 3;
+        float bx = x + 4, by = y + 19;
+        if (bx + boxW * HINT_SCALE > x + w - 2 || by + boxH * HINT_SCALE > y + h - 16) return; // za mały podgląd
         g.pose().pushPose();
-        g.pose().translate(0f, 0f, 400f);
-        g.fill(bx, by, bx + maxW + 6, by + keys.length * lineH + 3, 0x90101318);
+        g.pose().translate(bx, by, 400f);
+        g.pose().scale(HINT_SCALE, HINT_SCALE, 1f);
+        g.fill(0, 0, boxW, boxH, 0x50101318);
         for (int i = 0; i < keys.length; i++) {
-            g.drawString(font, lines[i], bx + 3, by + 2 + i * lineH, i >= 2 && i <= 3 ? 0xFFE6EAF0 : 0xFFB8C0CC, false);
+            g.drawString(font, lines[i], 3, 2 + i * lineH, 0x99E6EAF0, false);
         }
         g.pose().popPose();
     }

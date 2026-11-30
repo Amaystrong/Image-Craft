@@ -149,7 +149,7 @@ public final class ClientForgeEvents {
     @SubscribeEvent
     public static void onRenderLevel(RenderLevelStageEvent event) {
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) {
-            EditorCamera.applyNearClip(event.getProjectionMatrix()); // podgląd przez zasłaniające obraz bloki
+            EditorCamera.applyProjection(event.getProjectionMatrix()); // środek okienka podglądu, widok przez zasłaniające bloki
             return;
         }
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
