@@ -398,31 +398,34 @@ public class MediaEditorScreen extends Screen {
         addRenderableWidget(new AnchorSelector(x, y, () -> working.anchor, this::pickAnchor));
         // Obok punktu zakotwiczenia: strony obrazu (jeden przełącznik) i zasięg; opisy w podpowiedziach.
         int rx = x + AnchorSelector.SIZE + 10, rw = panelW - AnchorSelector.SIZE - 10;
-        FlatButton sides = addRenderableWidget(new FlatButton(rx, y, rw, 12, this::sidesLabel, () -> change(this::cycleSides)));
-        sides.setTooltip(Tooltip.create(Component.translatable("gui.mediadisplay.sides_tip")));
+        // Etykiety „Strony” i „Zasięg” w jednej kolumnie, obok nich trzy segmenty i pole zasięgu.
+        Component sidesLabel = Component.translatable("gui.mediadisplay.sides");
         Component rangeLabel = Component.translatable("gui.mediadisplay.range_short");
-        DragNumberField range = field(rx, y + 17, rw, rangeLabel.getString(), C_TEXT, font.width(rangeLabel) + 4, null,
+        int lw = Math.max(font.width(sidesLabel), font.width(rangeLabel)) + 4;
+        texts.add(new UiText(rx, y + 2, 0, () -> sidesLabel, C_TEXT));
+        int sx = rx + lw, sw = rw - lw, gap = 2;
+        int segW = (sw - 2 * gap) / 3;
+        String[] keys = {"one", "two", "mirror"};
+        for (int i = 0; i < 3; i++) {
+            int mode = i;
+            int bx = sx + i * (segW + gap);
+            FlatButton seg = addRenderableWidget(new FlatButton(bx, y, i == 2 ? sx + sw - bx : segW, 12,
+                    () -> Component.translatable("gui.mediadisplay.sides_seg." + keys[mode]),
+                    () -> change(() -> {
+                        working.doubleSided = mode > 0;
+                        working.mirrorBack = mode == 2;
+                    }), () -> sidesMode() == mode));
+            seg.setTooltip(Tooltip.create(Component.translatable("gui.mediadisplay.sides_seg." + keys[mode] + ".tip")));
+        }
+        DragNumberField range = field(rx, y + 17, rw, rangeLabel.getString(), C_TEXT, lw, null,
                 () -> working.renderRange, v -> working.renderRange = (int) Math.round(v),
                 0.5, 1, 1, MediaDisplayConfig.maxRenderRange(), () -> MediaConfig.DEFAULT_RENDER_RANGE, false, "%.0f", " bl.");
         range.setTooltip(Tooltip.create(Component.translatable("gui.mediadisplay.range_tip", (int) MediaDisplay.EDIT_RANGE)));
     }
 
-    /** Jedna strona → dwie (tył czytelny) → dwie (tył lustrzany) → jedna. */
-    private void cycleSides() {
-        if (!working.doubleSided) {
-            working.doubleSided = true;
-            working.mirrorBack = false;
-        } else if (!working.mirrorBack) {
-            working.mirrorBack = true;
-        } else {
-            working.doubleSided = false;
-            working.mirrorBack = false;
-        }
-    }
-
-    private Component sidesLabel() {
-        if (!working.doubleSided) return Component.translatable("gui.mediadisplay.sides_state_one");
-        return Component.translatable(working.mirrorBack ? "gui.mediadisplay.sides_state_mirror" : "gui.mediadisplay.sides_state_two");
+    /** 0 – jedna strona, 1 – dwie (tył czytelny), 2 – dwie (tył lustrzany). */
+    private int sidesMode() {
+        return !working.doubleSided ? 0 : working.mirrorBack ? 2 : 1;
     }
 
     private static final int[] PALETTE = {
