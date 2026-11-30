@@ -80,7 +80,7 @@ public class MediaEditorScreen extends Screen {
     private static final int HEADER_STEP = 12;
 
     private enum Tab {
-        MEDIA("media"), TRANSFORM("transform"), ANIMATION("animation"), LIBRARY("library");
+        MEDIA("media"), TRANSFORM("transform"), APPEARANCE("appearance"), ANIMATION("animation"), LIBRARY("library");
 
         final Component title;
 
@@ -94,6 +94,13 @@ public class MediaEditorScreen extends Screen {
     @Nullable
     private static MediaEditorScreen current;
     private static Tab lastTab = Tab.TRANSFORM;
+    /** Podzakładka Wyglądu: 0 – Ramka, 1 – Obraz. */
+    private static int appearanceSub;
+    /** Który kolor ramki edytuje próbnik (1 albo 2). */
+    private static int colorTarget = 1;
+    /** Ostatnie HSV edytowanego koloru – odcień nie ginie przy szarościach. */
+    private int hsvRgb = -1;
+    private final float[] hsv = new float[3];
 
     private final BlockPos pos;
     private final MediaConfig working;
@@ -247,6 +254,7 @@ public class MediaEditorScreen extends Screen {
         switch (tab) {
             case MEDIA -> initMedia();
             case TRANSFORM -> initTransform();
+            case APPEARANCE -> initAppearance();
             case ANIMATION -> initAnimation();
             case LIBRARY -> initLibrary();
         }
@@ -258,7 +266,7 @@ public class MediaEditorScreen extends Screen {
         scrollWidgets.clear();
         scrollBaseY.clear();
         panelContentH = 0;
-        if (tab != Tab.TRANSFORM && tab != Tab.ANIMATION) {
+        if (tab != Tab.TRANSFORM && tab != Tab.ANIMATION && tab != Tab.APPEARANCE) {
             panelScroll = 0;
             return;
         }
@@ -416,6 +424,147 @@ public class MediaEditorScreen extends Screen {
         header(x, y, "gui.mediadisplay.edit_range");
         y += HEADER_STEP;
         info(x, y, panelW, () -> Component.translatable("gui.mediadisplay.edit_range_info", (int) MediaDisplay.EDIT_RANGE), C_MUTED);
+    }
+
+    private static final int[] PALETTE = {
+            0xE8E8E8, 0x808080, 0x1A1A1A, 0x795548, 0xA1887F, 0xFFC107, 0xFFEB3B, 0xFB8C00,
+            0xE53935, 0xEC407A, 0x8E24AA, 0x1A237E, 0x3D7BD9, 0x00ACC1, 0x43A047, 0x8BC34A};
+    private static final String[] FRAME_STYLE_KEYS = {"solid", "double", "gradient", "neon", "dashed", "corners", "metallic", "pixel"};
+
+    /** Wygląd: podzakładki Ramka i Obraz. */
+    private void initAppearance() {
+        int x = panelX, y = panelY;
+        int half = (panelW - 4) / 2;
+        addRenderableWidget(new FlatButton(x, y, half, 12, () -> Component.translatable("gui.mediadisplay.look.frame"),
+                () -> switchSub(0), () -> appearanceSub == 0));
+        addRenderableWidget(new FlatButton(x + half + 4, y, panelW - half - 4, 12, () -> Component.translatable("gui.mediadisplay.look.image"),
+                () -> switchSub(1), () -> appearanceSub == 1));
+        y += 18;
+        if (appearanceSub == 1) {
+            header(x, y, "gui.mediadisplay.look.corners");
+            y += HEADER_STEP;
+            field(x, y, panelW, "", C_TEXT, 0, null, () -> working.cornerRadius * 100.0, v -> working.cornerRadius = (float) (v / 100.0),
+                    0.25, 1, 0, 50, () -> 0, false, "%.0f", "%");
+            y += ROW_STEP + 2;
+            info(x, y, panelW, () -> Component.translatable("gui.mediadisplay.look.corners_info"), C_MUTED);
+            return;
+        }
+
+        header(x, y, "gui.mediadisplay.look.frame");
+        Component on = Component.translatable("gui.mediadisplay.look.frame_on"), off = Component.translatable("gui.mediadisplay.look.frame_off");
+        int tw = Math.max(font.width(on), font.width(off)) + 10;
+        addRenderableWidget(new FlatButton(x + panelW - tw, y - 2, tw, 11, () -> working.frameOn ? on : off,
+                () -> change(() -> working.frameOn = !working.frameOn), () -> working.frameOn));
+        y += HEADER_STEP;
+
+        header(x, y, "gui.mediadisplay.look.style");
+        y += HEADER_STEP;
+        int cols = 4, gap = 3;
+        int bw = (panelW - gap * (cols - 1)) / cols;
+        for (int i = 0; i < FRAME_STYLE_KEYS.length; i++) {
+            int style = i;
+            int bx = x + (i % cols) * (bw + gap), by = y + (i / cols) * 14;
+            addRenderableWidget(new FlatButton(bx, by, i % cols == cols - 1 ? x + panelW - bx : bw, 12,
+                    () -> Component.translatable("gui.mediadisplay.look.style." + FRAME_STYLE_KEYS[style]),
+                    () -> change(() -> {
+                        working.frameStyle = style;
+                        working.frameOn = true;
+                    }), () -> working.frameStyle == style));
+        }
+        y += 2 * 14 + 4;
+
+        String[] names = {"thickness", "gap", "opacity", "glow"};
+        int lw = 0;
+        for (String n : names) lw = Math.max(lw, font.width(Component.translatable("gui.mediadisplay.look." + n)));
+        lw += 4;
+        field(x, y, panelW, look("thickness"), C_TEXT, lw, null, () -> working.frameThickness, v -> working.frameThickness = (float) v,
+                0.002, 0.05, MediaConfig.MIN_FRAME, MediaConfig.MAX_FRAME, () -> MediaConfig.DEFAULT_FRAME_THICKNESS, false, "%.3f", " bl");
+        y += ROW_STEP;
+        field(x, y, panelW, look("gap"), C_TEXT, lw, null, () -> working.frameGap, v -> working.frameGap = (float) v,
+                0.002, 0.05, 0, MediaConfig.MAX_FRAME_GAP, () -> 0, false, "%.3f", " bl");
+        y += ROW_STEP;
+        field(x, y, panelW, look("opacity"), C_TEXT, lw, null, () -> working.frameOpacity * 100.0, v -> working.frameOpacity = (float) (v / 100.0),
+                0.5, 1, 0, 100, () -> 100, false, "%.0f", "%");
+        y += ROW_STEP;
+        field(x, y, panelW, look("glow"), C_TEXT, lw, null, () -> working.frameGlow * 100.0, v -> working.frameGlow = (float) (v / 100.0),
+                0.5, 1, 0, 100, () -> 0, false, "%.0f", "%");
+        y += ROW_STEP + 4;
+
+        // Kolory: wybór koloru 1/2, paleta i suwaki H/S/B.
+        header(x, y, "gui.mediadisplay.look.colors");
+        y += HEADER_STEP;
+        int sw = 12;
+        int cw = half - sw - 3;
+        addRenderableWidget(new FlatButton(x, y, cw, 12, () -> Component.translatable("gui.mediadisplay.look.color1"),
+                () -> colorTarget = 1, () -> colorTarget == 1));
+        addRenderableWidget(new ColorSwatch(x + cw + 3, y, sw, 12, () -> working.frameColor1, () -> colorTarget = 1, () -> colorTarget == 1));
+        int x2 = x + half + 4;
+        addRenderableWidget(new FlatButton(x2, y, x + panelW - x2 - sw - 3, 12, () -> Component.translatable("gui.mediadisplay.look.color2"),
+                () -> colorTarget = 2, () -> colorTarget == 2));
+        addRenderableWidget(new ColorSwatch(x + panelW - sw, y, sw, 12, () -> working.frameColor2, () -> colorTarget = 2, () -> colorTarget == 2));
+        y += 16;
+        int per = PALETTE.length / 2;
+        int pw = (panelW - 2 * (per - 1)) / per;
+        for (int i = 0; i < PALETTE.length; i++) {
+            int rgb = PALETTE[i];
+            int px = x + (i % per) * (pw + 2), py = y + (i / per) * 12;
+            addRenderableWidget(new ColorSwatch(px, py, i % per == per - 1 ? x + panelW - px : pw, 10, () -> rgb,
+                    () -> change(() -> setFrameColor(rgb)), () -> frameColor() == rgb));
+        }
+        y += 2 * 12 + 3;
+        field(x, y, panelW, "H", C_TEXT, 12, null, () -> hsv()[0] * 360.0, v -> setHsv(0, (float) (v / 360.0)),
+                0.5, 5, 0, 360, () -> 0, true, "%.0f", "°");
+        y += ROW_STEP;
+        field(x, y, panelW, "S", C_TEXT, 12, null, () -> hsv()[1] * 100.0, v -> setHsv(1, (float) (v / 100.0)),
+                0.5, 5, 0, 100, () -> 0, false, "%.0f", "%");
+        y += ROW_STEP;
+        field(x, y, panelW, "B", C_TEXT, 12, null, () -> hsv()[2] * 100.0, v -> setHsv(2, (float) (v / 100.0)),
+                0.5, 5, 0, 100, () -> 100, false, "%.0f", "%");
+    }
+
+    private void switchSub(int sub) {
+        if (sub == appearanceSub) return;
+        releaseFields();
+        appearanceSub = sub;
+        panelScroll = 0;
+        rebuildWidgets();
+    }
+
+    private static String look(String key) {
+        return Component.translatable("gui.mediadisplay.look." + key).getString();
+    }
+
+    private int frameColor() {
+        return colorTarget == 2 ? working.frameColor2 : working.frameColor1;
+    }
+
+    private void setFrameColor(int rgb) {
+        if (colorTarget == 2) working.frameColor2 = rgb & 0xFFFFFF;
+        else working.frameColor1 = rgb & 0xFFFFFF;
+    }
+
+    /** HSV edytowanego koloru; odcień i nasycenie zostają z ostatniej edycji, gdy kolor ich nie wyznacza. */
+    private float[] hsv() {
+        int rgb = frameColor();
+        if (rgb != hsvRgb) {
+            float[] f = java.awt.Color.RGBtoHSB((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, null);
+            if (f[2] > 0f) {
+                if (f[1] > 0f) hsv[0] = f[0];
+                hsv[1] = f[1];
+            }
+            hsv[2] = f[2];
+            hsvRgb = rgb;
+        }
+        return hsv;
+    }
+
+    private void setHsv(int component, float value) {
+        float[] h = hsv();
+        h[component] = Mth.clamp(value, 0f, component == 0 ? 0.9999f : 1f);
+        int rgb = Mth.hsvToRgb(h[0], h[1], h[2]) & 0xFFFFFF;
+        setFrameColor(rgb);
+        hsvRgb = rgb;
+        working.frameOn = true;
     }
 
     private boolean isGif() {

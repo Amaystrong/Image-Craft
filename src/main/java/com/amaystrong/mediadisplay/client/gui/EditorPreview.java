@@ -356,24 +356,11 @@ public class EditorPreview {
         Vector3f normalTip = new Vector3f(EditorMath.rotation(c).transform(new Vector3f(0, 0, 1))).add(anchor);
         boolean front = transform(m, normalTip).z > transform(m, anchor).z;
         int alpha = Math.round(c.opacity * 255f);
-        if (alpha > 0 && (front || c.doubleSided || extruded)) {
-            ResourceLocation tex = MediaMountRenderer.textureFor(c);
-            VertexConsumer vc = buffers.getBuffer(RenderType.text(tex));
-            Vector3f[] q = front ? face : corners; // tył bryły leży w płaszczyźnie obrazu
-            Vector4f p00 = transform(m, q[0]), p10 = transform(m, q[1]);
-            Vector4f p11 = transform(m, q[2]), p01 = transform(m, q[3]);
-            if (front) {
-                quadVertex(vc, p00, 0f, 1f, alpha);
-                quadVertex(vc, p10, 1f, 1f, alpha);
-                quadVertex(vc, p11, 1f, 0f, alpha);
-                quadVertex(vc, p01, 0f, 0f, alpha);
-            } else { // tył czytelny (odwrócone U) albo – z „Tył: lustrzany” – prawdziwe odbicie
-                float uL = c.mirrorBack || !c.doubleSided ? 0f : 1f, uR = 1f - uL;
-                quadVertex(vc, p01, uL, 0f, alpha);
-                quadVertex(vc, p11, uR, 0f, alpha);
-                quadVertex(vc, p10, uR, 1f, alpha);
-                quadVertex(vc, p00, uL, 1f, alpha);
-            }
+        int frameAlpha = c.frameOn ? Math.round(c.frameOpacity * 255f) : 0;
+        if (alpha > 0 || frameAlpha > 0) { // ten sam kod co w świecie: wytłoczenie, zaokrąglone rogi, ramka
+            Matrix4f local = new Matrix4f(m).translate(anchor).mul(new Matrix4f().set(EditorMath.rotation(c)));
+            float x0 = -c.anchorU() * c.scaleX, y0 = -c.anchorV() * c.scaleY;
+            MediaMountRenderer.drawBody(buffers, local, c, x0, y0, x0 + c.scaleX, y0 + c.scaleY, alpha, frameAlpha, front, false);
         }
 
         g.flush();

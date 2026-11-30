@@ -65,9 +65,10 @@ public class MediaMountRenderer implements BlockEntityRenderer<MediaMountBlockEn
     public static void drawImage(PoseStack pose, MultiBufferSource buffers, MediaConfig c, float alphaMul, boolean bothSides) {
         boolean fx = c.hasEffects();
         double t = fx ? MotionEffects.seconds() : 0.0;
-        float opacity = c.opacity * alphaMul * (fx ? MotionEffects.fade(c, t) : 1f);
-        if (opacity <= 0f) return;
-        ResourceLocation texture = textureFor(c);
+        float fade = alphaMul * (fx ? MotionEffects.fade(c, t) : 1f);
+        float opacity = c.opacity * fade;
+        float frameOpacity = c.frameOn ? c.frameOpacity * fade : 0f;
+        if (opacity <= 0f && frameOpacity <= 0f) return;
 
         pose.pushPose();
         // Punkt odniesienia: środek dolnej ściany bloku mocującego (pod sufitem – górnej).
@@ -118,28 +119,9 @@ public class MediaMountRenderer implements BlockEntityRenderer<MediaMountBlockEn
         Vector3f normal = n.transform(new Vector3f(0f, 0f, 1f));
         boolean viewerInFront = normal.dot(-center.x, -center.y, -center.z) >= 0f;
 
-        int alpha = Math.max(1, Math.round(opacity * 255f));
-        // Ten sam typ co mapy w ramkach: pełna jasność, przezroczystość i zapis głębi,
-        // więc chmury, cząsteczki i inne obiekty za obrazem są przez niego zasłaniane.
-        VertexConsumer vc = buffers.getBuffer(RenderType.text(texture));
-        if (c.scaleZ > 0f) {
-            drawExtruded(vc, m, c, x0, y0, x1, y1, alpha);
-        } else if (viewerInFront) {
-            vertex(vc, m, x0, y0, 0f, 1f, alpha);
-            vertex(vc, m, x1, y0, 1f, 1f, alpha);
-            vertex(vc, m, x1, y1, 1f, 0f, alpha);
-            vertex(vc, m, x0, y1, 0f, 0f, alpha);
-        } else if (c.doubleSided || bothSides) {
-            // Odwrotna kolejność wierzchołków. Domyślnie także odwrócone U: od tyłu obraz jest czytelny, nie lustrzany;
-            // z „Tył: lustrzany” U zostaje jak z przodu – prawdziwe odbicie (np. dla zdjęć).
-            // Tył jednostronnego obrazu (tylko podglądy) – wyraźnie przygaszony.
-            int back = c.doubleSided ? alpha : Math.max(1, Math.round(alpha * BACK_PREVIEW_ALPHA));
-            float uL = c.doubleSided && c.mirrorBack ? 0f : 1f, uR = 1f - uL;
-            vertex(vc, m, x0, y1, uL, 0f, back);
-            vertex(vc, m, x1, y1, uR, 0f, back);
-            vertex(vc, m, x1, y0, uR, 1f, back);
-            vertex(vc, m, x0, y0, uL, 1f, back);
-        }
+        int alpha = opacity <= 0f ? 0 : Math.max(1, Math.round(opacity * 255f));
+        int frameAlpha = c.frameOn && frameOpacity > 0f ? Math.max(1, Math.round(frameOpacity * 255f)) : 0;
+        drawBody(buffers, m, c, x0, y0, x1, y1, alpha, frameAlpha, viewerInFront, bothSides);
         pose.popPose();
     }
 
@@ -163,44 +145,117 @@ public class MediaMountRenderer implements BlockEntityRenderer<MediaMountBlockEn
     }
 
     /**
-     * Obraz wytłoczony na grubość {@code scaleZ}: przód odsunięty od ściany o grubość, tył w płaszczyźnie obrazu,
-     * boki wzdłuż obrysu nieprzezroczystych pikseli w kolorach brzegu obrazu. Bryła jest pełna, więc tył widać zawsze
-     * (przy jednej stronie – jako prawdziwe odbicie). Niewidoczne ściany odrzuca bufor głębi i kolejność wierzchołków.
+     * Obraz z ramką w lokalnym układzie obrazu ({@code m}): prostokąt x0..x1 × y0..y1 w z = 0, przód w +Z.
+     * Wspólne dla świata, podglądu stawiania i schematu w edytorze.
+     *
+     * @param viewerInFront widz patrzy na przód obrazu
+     * @param bothSides     wymuś widoczność tyłu (podglądy) – przy jednej stronie przygaszony
      */
-    private static void drawExtruded(VertexConsumer vc, Matrix4f m, MediaConfig c, float x0, float y0, float x1, float y1, int alpha) {
-        float d = c.scaleZ;
-        vertex(vc, m, x0, y0, d, 0f, 1f, alpha);
-        vertex(vc, m, x1, y0, d, 1f, 1f, alpha);
-        vertex(vc, m, x1, y1, d, 1f, 0f, alpha);
-        vertex(vc, m, x0, y1, d, 0f, 0f, alpha);
-        float uL = !c.doubleSided || c.mirrorBack ? 0f : 1f, uR = 1f - uL;
-        vertex(vc, m, x0, y1, 0f, uL, 0f, alpha);
-        vertex(vc, m, x1, y1, 0f, uR, 0f, alpha);
-        vertex(vc, m, x1, y0, 0f, uR, 1f, alpha);
-        vertex(vc, m, x0, y0, 0f, uL, 1f, alpha);
+    public static void drawBody(MultiBufferSource buffers, Matrix4f m, MediaConfig c, float x0, float y0, float x1, float y1,
+                                int alpha, int frameAlpha, boolean viewerInFront, boolean bothSides) {
+        boolean extruded = c.scaleZ > 0f;
+        float depth = extruded ? c.scaleZ : 0f;
+        boolean showFront = extruded || viewerInFront;
+        boolean showBack = extruded || (!viewerInFront && (c.doubleSided || bothSides));
+        // Tył jednostronnego obrazu (tylko podglądy) – wyraźnie przygaszony; bryła wytłoczona jest pełna.
+        float backMul = c.doubleSided || extruded ? 1f : BACK_PREVIEW_ALPHA;
+        // Od tyłu domyślnie czytelny (odwrócone U); „Tył: lustrzany” i tył bryły jednostronnej – prawdziwe odbicie.
+        boolean flipBack = c.doubleSided && !c.mirrorBack;
+        if (alpha > 0) {
+            // Ten sam typ co mapy w ramkach: pełna jasność, przezroczystość i zapis głębi,
+            // więc chmury, cząsteczki i inne obiekty za obrazem są przez niego zasłaniane.
+            VertexConsumer vc = buffers.getBuffer(RenderType.text(textureFor(c)));
+            if (showFront) face(vc, m, c, x0, y0, x1, y1, depth, alpha, true, false);
+            if (showBack) face(vc, m, c, x0, y0, x1, y1, 0f, Math.max(1, Math.round(alpha * backMul)), false, flipBack);
+            if (extruded) sides(vc, m, c, x0, y0, x1, y1, depth, alpha);
+        }
+        if (frameAlpha > 0) {
+            VertexConsumer fv = buffers.getBuffer(RenderType.text(FrameRenderer.WHITE));
+            FrameRenderer.draw(fv, m, c, x0, y0, x1, y1, frameAlpha, showFront, showBack,
+                    Math.max(1, Math.round(frameAlpha * backMul)), depth);
+        }
+    }
 
-        ExtrudeShape shape = c.hasMedia() ? MediaTextureManager.shape(c.mediaId) : ExtrudeShape.RECT;
-        float[] e = shape.edges();
+    /** Płaszczyzna obrazu (z zaokrąglonymi rogami – jako wachlarz z obrysu). */
+    private static void face(VertexConsumer vc, Matrix4f m, MediaConfig c, float x0, float y0, float x1, float y1,
+                             float z, int alpha, boolean front, boolean flipU) {
         float w = x1 - x0, h = y1 - y0;
+        float r = FrameRenderer.radius(c, w, h);
+        if (r <= 0f) {
+            float uL = flipU ? 1f : 0f, uR = 1f - uL;
+            if (front) {
+                vertex(vc, m, x0, y0, z, uL, 1f, alpha);
+                vertex(vc, m, x1, y0, z, uR, 1f, alpha);
+                vertex(vc, m, x1, y1, z, uR, 0f, alpha);
+                vertex(vc, m, x0, y1, z, uL, 0f, alpha);
+            } else {
+                vertex(vc, m, x0, y1, z, uL, 0f, alpha);
+                vertex(vc, m, x1, y1, z, uR, 0f, alpha);
+                vertex(vc, m, x1, y0, z, uR, 1f, alpha);
+                vertex(vc, m, x0, y0, z, uL, 1f, alpha);
+            }
+            return;
+        }
+        FrameRenderer.Path p = FrameRenderer.outline(x0, y0, x1, y1, r, 0f);
+        float cx = (x0 + x1) * 0.5f, cy = (y0 + y1) * 0.5f;
+        float cu = 0.5f, cv = 0.5f;
+        for (int i = 0; i + 1 < p.n; i++) {
+            int a = front ? i : i + 1, b = front ? i + 1 : i;
+            float ua = (p.x[a] - x0) / w, va = 1f - (p.y[a] - y0) / h;
+            float ub = (p.x[b] - x0) / w, vb = 1f - (p.y[b] - y0) / h;
+            if (flipU) {
+                ua = 1f - ua;
+                ub = 1f - ub;
+            }
+            vertex(vc, m, cx, cy, z, cu, cv, alpha);
+            vertex(vc, m, p.x[a], p.y[a], z, ua, va, alpha);
+            vertex(vc, m, p.x[b], p.y[b], z, ub, vb, alpha);
+            vertex(vc, m, p.x[b], p.y[b], z, ub, vb, alpha);
+        }
+    }
+
+    /**
+     * Boki wytłoczenia: wzdłuż obrysu nieprzezroczystych pikseli w kolorach brzegu obrazu (przy zaokrąglonych
+     * rogach obraz bez przezroczystości ma boki po łuku). Obie strony ścianki – kierunek na zewnątrz zależy od tego,
+     * po której stronie krawędzi leży kształt; niewidoczne ścianki zasłania bufor głębi.
+     */
+    private static void sides(VertexConsumer vc, Matrix4f m, MediaConfig c, float x0, float y0, float x1, float y1, float d, int alpha) {
+        float w = x1 - x0, h = y1 - y0;
+        float r = FrameRenderer.radius(c, w, h);
+        ExtrudeShape shape = c.hasMedia() ? MediaTextureManager.shape(c.mediaId) : ExtrudeShape.RECT;
+        if (r > 0f && shape == ExtrudeShape.RECT) {
+            FrameRenderer.Path p = FrameRenderer.outline(x0, y0, x1, y1, r, 0f);
+            float in = 0.002f * Math.min(Math.abs(w), Math.abs(h));
+            for (int i = 0; i + 1 < p.n; i++) {
+                int j = i + 1;
+                float au = (p.x[i] - p.nx[i] * in - x0) / w, av = 1f - (p.y[i] - p.ny[i] * in - y0) / h;
+                float bu = (p.x[j] - p.nx[j] * in - x0) / w, bv = 1f - (p.y[j] - p.ny[j] * in - y0) / h;
+                sideQuad(vc, m, p.x[i], p.y[i], p.x[j], p.y[j], au, av, bu, bv, d, alpha);
+            }
+            return;
+        }
+        float[] e = shape.edges();
         for (int i = 0, n = shape.count(); i < n; i++) {
             int o = i * 8;
             float ax = x0 + e[o] * w, ay = y1 - e[o + 1] * h;
             float bx = x0 + e[o + 2] * w, by = y1 - e[o + 3] * h;
-            float au = e[o + 4], av = e[o + 5], bu = e[o + 6], bv = e[o + 7];
-            // Obie strony ścianki – kierunek na zewnątrz zależy od tego, po której stronie krawędzi leży kształt.
-            vertex(vc, m, ax, ay, 0f, au, av, alpha);
-            vertex(vc, m, bx, by, 0f, bu, bv, alpha);
-            vertex(vc, m, bx, by, d, bu, bv, alpha);
-            vertex(vc, m, ax, ay, d, au, av, alpha);
-            vertex(vc, m, ax, ay, d, au, av, alpha);
-            vertex(vc, m, bx, by, d, bu, bv, alpha);
-            vertex(vc, m, bx, by, 0f, bu, bv, alpha);
-            vertex(vc, m, ax, ay, 0f, au, av, alpha);
+            if (r > 0f && (!FrameRenderer.inside(ax, ay, x0, y0, x1, y1, r) || !FrameRenderer.inside(bx, by, x0, y0, x1, y1, r))) {
+                continue; // krawędź w odciętym rogu
+            }
+            sideQuad(vc, m, ax, ay, bx, by, e[o + 4], e[o + 5], e[o + 6], e[o + 7], d, alpha);
         }
     }
 
-    private static void vertex(VertexConsumer vc, Matrix4f m, float x, float y, float u, float v, int alpha) {
-        vertex(vc, m, x, y, 0f, u, v, alpha);
+    private static void sideQuad(VertexConsumer vc, Matrix4f m, float ax, float ay, float bx, float by,
+                                 float au, float av, float bu, float bv, float d, int alpha) {
+        vertex(vc, m, ax, ay, 0f, au, av, alpha);
+        vertex(vc, m, bx, by, 0f, bu, bv, alpha);
+        vertex(vc, m, bx, by, d, bu, bv, alpha);
+        vertex(vc, m, ax, ay, d, au, av, alpha);
+        vertex(vc, m, ax, ay, d, au, av, alpha);
+        vertex(vc, m, bx, by, d, bu, bv, alpha);
+        vertex(vc, m, bx, by, 0f, bu, bv, alpha);
+        vertex(vc, m, ax, ay, 0f, au, av, alpha);
     }
 
     private static void vertex(VertexConsumer vc, Matrix4f m, float x, float y, float z, float u, float v, int alpha) {

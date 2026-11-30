@@ -102,6 +102,28 @@ public final class MediaConfig {
     public float fadeAmount;
     public float fadePeriod = 2f;
 
+    // --- Wygląd: ramka i zaokrąglone rogi ---
+    public static final int FRAME_STYLES = 8;
+    public static final int FRAME_SOLID = 0, FRAME_DOUBLE = 1, FRAME_GRADIENT = 2, FRAME_NEON = 3,
+            FRAME_DASHED = 4, FRAME_CORNERS = 5, FRAME_METALLIC = 6, FRAME_PIXEL = 7;
+    public static final float MIN_FRAME = 0.005f, MAX_FRAME = 1f, MAX_FRAME_GAP = 1f;
+    public static final int DEFAULT_FRAME_COLOR1 = 0xE8E8E8, DEFAULT_FRAME_COLOR2 = 0x3D7BD9;
+    public static final float DEFAULT_FRAME_THICKNESS = 0.06f;
+    public boolean frameOn;
+    public int frameStyle = FRAME_SOLID;
+    /** Kolory ramki (RGB). */
+    public int frameColor1 = DEFAULT_FRAME_COLOR1;
+    public int frameColor2 = DEFAULT_FRAME_COLOR2;
+    /** Grubość ramki i odstęp od obrazu w blokach. */
+    public float frameThickness = DEFAULT_FRAME_THICKNESS;
+    public float frameGap;
+    /** Krycie ramki (0–1), niezależne od krycia obrazu. */
+    public float frameOpacity = 1f;
+    /** Poświata wokół ramki (0–1); nie oświetla bloków. */
+    public float frameGlow;
+    /** Promień zaokrąglenia rogów jako ułamek krótszego boku obrazu (0–0,5). */
+    public float cornerRadius;
+
     /** Obraz leży płasko (na podłodze albo na suficie). */
     public boolean flat() {
         return Math.abs(basePitch) > 45f;
@@ -273,6 +295,14 @@ public final class MediaConfig {
         pulsePeriod = clampFinite(pulsePeriod, MIN_PERIOD, MAX_PERIOD, 1.5f);
         fadeAmount = clampFinite(fadeAmount, 0f, 1f, 0f);
         fadePeriod = clampFinite(fadePeriod, MIN_PERIOD, MAX_PERIOD, 2f);
+        frameStyle = Mth.clamp(frameStyle, 0, FRAME_STYLES - 1);
+        frameColor1 &= 0xFFFFFF;
+        frameColor2 &= 0xFFFFFF;
+        frameThickness = clampFinite(frameThickness, MIN_FRAME, MAX_FRAME, DEFAULT_FRAME_THICKNESS);
+        frameGap = clampFinite(frameGap, 0f, MAX_FRAME_GAP, 0f);
+        frameOpacity = clampFinite(frameOpacity, 0f, 1f, 1f);
+        frameGlow = clampFinite(frameGlow, 0f, 1f, 0f);
+        cornerRadius = clampFinite(cornerRadius, 0f, 0.5f, 0f);
         if (!mediaId.isEmpty() && !MediaFiles.isValidId(mediaId)) {
             mediaId = "";
         }
@@ -329,6 +359,15 @@ public final class MediaConfig {
         t.putFloat("fxpulsep", pulsePeriod);
         t.putFloat("fxfade", fadeAmount);
         t.putFloat("fxfadep", fadePeriod);
+        if (frameOn) t.putBoolean("fon", true);
+        if (frameStyle != FRAME_SOLID) t.putInt("fst", frameStyle);
+        if (frameColor1 != DEFAULT_FRAME_COLOR1) t.putInt("fc1", frameColor1);
+        if (frameColor2 != DEFAULT_FRAME_COLOR2) t.putInt("fc2", frameColor2);
+        if (frameThickness != DEFAULT_FRAME_THICKNESS) t.putFloat("fth", frameThickness);
+        if (frameGap > 0f) t.putFloat("fgap", frameGap);
+        if (frameOpacity != 1f) t.putFloat("fop", frameOpacity);
+        if (frameGlow > 0f) t.putFloat("fgl", frameGlow);
+        if (cornerRadius > 0f) t.putFloat("crad", cornerRadius);
         return t;
     }
 
@@ -370,6 +409,15 @@ public final class MediaConfig {
         pulsePeriod = t.contains("fxpulsep") ? t.getFloat("fxpulsep") : 1.5f;
         fadeAmount = t.getFloat("fxfade");
         fadePeriod = t.contains("fxfadep") ? t.getFloat("fxfadep") : 2f;
+        frameOn = t.getBoolean("fon");
+        frameStyle = t.getInt("fst");
+        frameColor1 = t.contains("fc1") ? t.getInt("fc1") : DEFAULT_FRAME_COLOR1;
+        frameColor2 = t.contains("fc2") ? t.getInt("fc2") : DEFAULT_FRAME_COLOR2;
+        frameThickness = t.contains("fth") ? t.getFloat("fth") : DEFAULT_FRAME_THICKNESS;
+        frameGap = t.getFloat("fgap");
+        frameOpacity = t.contains("fop") ? t.getFloat("fop") : 1f;
+        frameGlow = t.getFloat("fgl");
+        cornerRadius = t.getFloat("crad");
     }
 
     /** Czy włączony jest jakikolwiek efekt ruchu. */

@@ -51,6 +51,7 @@ public final class PlacementPreview {
             MediaMountRenderer.drawImage(pose, buffers, config, PREVIEW_ALPHA, true);
             pose.popPose();
             buffers.endBatch(RenderType.text(MediaMountRenderer.textureFor(config)));
+            buffers.endBatch(RenderType.text(FrameRenderer.WHITE));
         }
 
         // Delikatny obrys bloku mocującego, który powstanie.
