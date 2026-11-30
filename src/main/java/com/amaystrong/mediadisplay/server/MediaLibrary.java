@@ -15,6 +15,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.storage.LevelResource;
@@ -31,7 +32,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -111,23 +111,16 @@ public final class MediaLibrary {
         return id != null && !id.isEmpty() && deleted.contains(id);
     }
 
-    /** Wyszukiwanie dla komend: pełny id, prefiks id (min. 6 znaków), nazwa dokładna, fragment nazwy. */
-    public Optional<MediaEntry> find(String query) {
-        String q = query.trim().toLowerCase(Locale.ROOT);
-        if (q.isEmpty()) return Optional.empty();
-        MediaEntry exact = entries.get(q);
-        if (exact != null) return Optional.of(exact);
-        List<MediaEntry> all = entries();
-        if (q.length() >= 6) {
-            for (MediaEntry e : all) if (e.id().startsWith(q)) return Optional.of(e);
-        }
-        for (MediaEntry e : all) if (e.name().toLowerCase(Locale.ROOT).equals(q)) return Optional.of(e);
-        for (MediaEntry e : all) if (e.name().toLowerCase(Locale.ROOT).contains(q)) return Optional.of(e);
-        return Optional.empty();
+    /** Import nowych materiałów do biblioteki: tylko OP (poziom uprawnień 2+). */
+    public static boolean canImport(ServerPlayer player) {
+        return player.hasPermissions(2);
     }
 
-    public Path root() {
-        return root;
+    /** Powód nieudanego importu (bez przedrostka „Import nieudany”). */
+    public static Component failureReason(Throwable err) {
+        Throwable cause = err instanceof CompletionException && err.getCause() != null ? err.getCause() : err;
+        if (cause instanceof MediaException me) return Component.translatable(me.translationKey(), me.args());
+        return Component.literal(cause.getClass().getSimpleName());
     }
 
     public Path fileFor(MediaEntry e) {
@@ -141,6 +134,7 @@ public final class MediaLibrary {
     /** Fragment pliku (lub miniatury) do wysłania graczowi; null, gdy pliku nie ma. */
     @Nullable
     public Chunk readChunk(String id, boolean thumbnail, long offset, int maxLength) {
+        if (!MediaFiles.isValidId(id)) return null;
         MediaEntry e = entries.get(id);
         if (e == null) return null;
         Path p = thumbnail ? thumbnailFor(id) : fileFor(e);
@@ -267,11 +261,10 @@ public final class MediaLibrary {
         return s;
     }
 
+    /** Nazwa materiału: bez znaków sterujących, najwyżej 64 znaki (parametry linku usuwa już import z URL). */
     public static String cleanName(String raw) {
         String s = raw == null ? "" : raw.replaceAll("[\\p{Cntrl}]", "").trim();
-        int q = s.indexOf('?');
-        if (q > 0) s = s.substring(0, q);
-        if (s.length() > 64) s = s.substring(0, 64);
+        if (s.length() > 64) s = s.substring(0, 64).trim();
         return s.isEmpty() ? "Obraz" : s;
     }
 
@@ -284,8 +277,13 @@ public final class MediaLibrary {
             JsonArray arr = root.getAsJsonObject().getAsJsonArray("entries");
             for (JsonElement el : arr) {
                 JsonObject o = el.getAsJsonObject();
+                String id = o.get("id").getAsString();
+                if (!MediaFiles.isValidId(id)) {
+                    MediaDisplay.LOGGER.warn("Nieprawidlowy identyfikator wpisu biblioteki {} – pominiety", id);
+                    continue;
+                }
                 MediaEntry e = new MediaEntry(
-                        o.get("id").getAsString(),
+                        id,
                         o.get("name").getAsString(),
                         MediaFormat.valueOf(o.get("format").getAsString()),
                         o.get("width").getAsInt(),
@@ -306,7 +304,7 @@ public final class MediaLibrary {
             if (rootObj.has("deleted")) {
                 for (JsonElement el : rootObj.getAsJsonArray("deleted")) {
                     String id = el.getAsString();
-                    if (!entries.containsKey(id)) deleted.add(id);
+                    if (MediaFiles.isValidId(id) && !entries.containsKey(id)) deleted.add(id);
                 }
             }
             MediaDisplay.LOGGER.info("Biblioteka MediaDisplay: {} materialow", entries.size());

@@ -6,6 +6,7 @@ import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReadParam;
 import javax.imageio.ImageReader;
 import javax.imageio.metadata.IIOMetadata;
 import javax.imageio.metadata.IIOMetadataNode;
@@ -28,6 +29,14 @@ import java.util.List;
 final class GifDecoder {
     /** Przeglądarki traktują opóźnienie 0–10 ms jako 100 ms – robimy tak samo. */
     private static final int DEFAULT_DELAY_MS = 100;
+    /** Największy akceptowany rozmiar obrazu w nagłówku pliku. */
+    private static final int MAX_DIMENSION = 16_384;
+    /** Największy bok tekstury po wczytaniu – większe obrazy są zmniejszane (RAM, VRAM, limit karty graficznej). */
+    private static final int MAX_TEXTURE_DIM = 8_192;
+    private static final int MAX_THUMBNAIL_DIM = 512;
+    private static final int MAX_GIF_FRAMES = 5_000;
+    /** Twardy limit pojedynczego obrazu/płótna w RAM klienta (chroni przed bombami dekompresyjnymi). */
+    private static final long MAX_CANVAS_BYTES = 256L * 1024L * 1024L;
 
     record Decoded(List<NativeImage> frames, int[] ends) {
         void close() {
@@ -43,16 +52,38 @@ final class GifDecoder {
         return new Decoded(list, new int[]{DEFAULT_DELAY_MS});
     }
 
-    /** PNG/JPG/GIF (pierwsza klatka) → NativeImage. */
-    static NativeImage decodeStatic(Path file) {
-        BufferedImage img;
-        try {
-            img = ImageIO.read(file.toFile());
+    /** PNG/JPG/GIF (pierwsza klatka) → NativeImage, z ochroną przed nadmiernymi wymiarami. */
+    static NativeImage decodeStatic(Path file, boolean thumbnail) {
+        try (ImageInputStream in = ImageIO.createImageInputStream(file.toFile())) {
+            if (in == null) throw new RuntimeException("unreadable image stream");
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(in);
+            if (!readers.hasNext()) throw new RuntimeException("unsupported image");
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(in, false, true);
+                int w = reader.getWidth(0);
+                int h = reader.getHeight(0);
+                int maxDim = thumbnail ? MAX_THUMBNAIL_DIM : MAX_DIMENSION;
+                if (w <= 0 || h <= 0 || w > maxDim || h > maxDim) {
+                    throw new RuntimeException("invalid image dimensions: " + w + "x" + h);
+                }
+                // Co który piksel czytać: bok najwyżej MAX_TEXTURE_DIM i pamięć najwyżej MAX_CANVAS_BYTES.
+                int sub = Math.max(1, (int) Math.ceil(Math.max(w, h) / (double) MAX_TEXTURE_DIM));
+                long rawBytes = (long) w * h * 4L;
+                if (rawBytes > MAX_CANVAS_BYTES) {
+                    sub = Math.max(sub, (int) Math.ceil(Math.sqrt((double) rawBytes / MAX_CANVAS_BYTES)));
+                }
+                ImageReadParam param = reader.getDefaultReadParam();
+                if (sub > 1) param.setSourceSubsampling(sub, sub, 0, 0);
+                BufferedImage img = reader.read(0, param);
+                if (img == null) throw new RuntimeException("unsupported image");
+                return toNative(img);
+            } finally {
+                reader.dispose();
+            }
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
-        if (img == null) throw new RuntimeException("unsupported image");
-        return toNative(img);
     }
 
     static Decoded decode(Path file, long budgetBytes) {
@@ -60,11 +91,14 @@ final class GifDecoder {
         List<Integer> delays = new ArrayList<>();
         try (ImageInputStream in = ImageIO.createImageInputStream(file.toFile())) {
             Iterator<ImageReader> readers = ImageIO.getImageReadersByFormatName("gif");
-            if (in == null || !readers.hasNext()) return single(decodeStatic(file));
+            if (in == null || !readers.hasNext()) return single(decodeStatic(file, false));
             ImageReader reader = readers.next();
             try {
                 reader.setInput(in, false, false);
                 int count = reader.getNumImages(true);
+                if (count <= 0 || count > MAX_GIF_FRAMES) {
+                    throw new RuntimeException("invalid GIF frame count: " + count);
+                }
                 int sw = -1, sh = -1;
                 IIOMetadata stream = reader.getStreamMetadata();
                 if (stream != null) {
@@ -78,8 +112,12 @@ final class GifDecoder {
                     sw = reader.getWidth(0);
                     sh = reader.getHeight(0);
                 }
-                // Limit pamięci (RAM przy dekodowaniu i VRAM): w razie potrzeby mniejsze klatki.
+                if (sw <= 0 || sh <= 0 || sw > MAX_DIMENSION || sh > MAX_DIMENSION || (long) sw * sh * 4L > MAX_CANVAS_BYTES) {
+                    throw new RuntimeException("invalid GIF dimensions: " + sw + "x" + sh);
+                }
+                // Limit pamięci (RAM przy dekodowaniu i VRAM) i rozmiaru tekstury: w razie potrzeby mniejsze klatki.
                 double scale = Math.min(1.0, Math.sqrt((double) budgetBytes / Math.max(1L, (long) sw * sh * 4L * Math.max(1, count))));
+                scale = Math.min(scale, (double) MAX_TEXTURE_DIM / Math.max(sw, sh));
                 int ow = Math.max(1, (int) Math.round(sw * scale));
                 int oh = Math.max(1, (int) Math.round(sh * scale));
 
@@ -91,6 +129,12 @@ final class GifDecoder {
                         BufferedImage img;
                         IIOMetadataNode meta;
                         try {
+                            // Wymiary klatki z jej własnego nagłówka – sprawdzone przed rezerwacją pamięci.
+                            int fw = reader.getWidth(i), fh = reader.getHeight(i);
+                            if (fw <= 0 || fh <= 0 || fw > MAX_DIMENSION || fh > MAX_DIMENSION
+                                    || (long) fw * fh * 4L > MAX_CANVAS_BYTES) {
+                                throw new IOException("invalid GIF frame dimensions: " + fw + "x" + fh);
+                            }
                             img = reader.read(i);
                             meta = (IIOMetadataNode) reader.getImageMetadata(i).getAsTree("javax_imageio_gif_image_1.0");
                         } catch (IOException | RuntimeException e) {
@@ -182,14 +226,19 @@ final class GifDecoder {
         int h = img.getHeight();
         int[] argb = img.getRGB(0, 0, w, h, null, 0, w);
         NativeImage out = new NativeImage(NativeImage.Format.RGBA, w, h, false);
-        for (int y = 0; y < h; y++) {
-            int row = y * w;
-            for (int x = 0; x < w; x++) {
-                int c = argb[row + x];
-                int a = (c >>> 24) & 0xFF, r = (c >> 16) & 0xFF, gg = (c >> 8) & 0xFF, b = c & 0xFF;
-                out.setPixelRGBA(x, y, (a << 24) | (b << 16) | (gg << 8) | r);
+        try {
+            for (int y = 0; y < h; y++) {
+                int row = y * w;
+                for (int x = 0; x < w; x++) {
+                    int c = argb[row + x];
+                    int a = (c >>> 24) & 0xFF, r = (c >> 16) & 0xFF, gg = (c >> 8) & 0xFF, b = c & 0xFF;
+                    out.setPixelRGBA(x, y, (a << 24) | (b << 16) | (gg << 8) | r);
+                }
             }
+            return out;
+        } catch (Throwable t) {
+            out.close();
+            throw t;
         }
-        return out;
     }
 }

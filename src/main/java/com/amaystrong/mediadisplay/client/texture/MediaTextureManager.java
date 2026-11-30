@@ -77,13 +77,6 @@ public final class MediaTextureManager {
 
     private MediaTextureManager() {}
 
-    /** Tekstura pełnego obrazu (dla GIF-a pierwsza klatka) albo null (jeszcze nie ma pliku / trwa dekodowanie). */
-    @Nullable
-    public static ResourceLocation get(String id) {
-        Tex t = lookup(id, false);
-        return t != null && t.state == State.READY ? t.location : null;
-    }
-
     /** Bieżąca klatka wg ustawień odtwarzania wystąpienia i wspólnego czasu gry. */
     @Nullable
     public static ResourceLocation frame(String id, MediaConfig playback) {
@@ -117,13 +110,6 @@ public final class MediaTextureManager {
         return t != null && t.animated() ? t.durationMs() : 0;
     }
 
-    /** Liczba klatek załadowanych do karty / wszystkich (do informacji w edytorze). */
-    public static int[] uploadProgress(String id) {
-        Tex t = FULL.get(id);
-        if (t == null || t.frames == null) return new int[]{0, 0};
-        return new int[]{t.uploaded, t.frames.length};
-    }
-
     @Nullable
     private static Tex lookup(String id, boolean thumbnail) {
         Map<String, Tex> map = thumbnail ? THUMBS : FULL;
@@ -146,7 +132,7 @@ public final class MediaTextureManager {
         if (!thumbnail) ClientCache.markUsed(id);
         boolean gif = entry != null && entry.format() == MediaFormat.GIF && entry.frames() > 1;
         long budget = MediaDisplayConfig.gifMemoryBytes();
-        CompletableFuture.supplyAsync(() -> gif ? GifDecoder.decode(file, budget) : GifDecoder.single(GifDecoder.decodeStatic(file)), DECODE)
+        CompletableFuture.supplyAsync(() -> gif ? GifDecoder.decode(file, budget) : GifDecoder.single(GifDecoder.decodeStatic(file, thumbnail)), DECODE)
                 .whenCompleteAsync((decoded, err) -> {
                     if (map.get(id) != tex) { // w międzyczasie unieważniona
                         if (decoded != null) decoded.close();

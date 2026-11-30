@@ -43,7 +43,7 @@ public final class EditLocks {
         // Jeden gracz edytuje jedno wystąpienie naraz.
         releaseAll(player.server, player.getUUID());
         LOCKS.put(k, new Lock(player.getUUID(), player.getGameProfile().getName(), System.currentTimeMillis()));
-        broadcast(player.server, k, player.getGameProfile().getName());
+        broadcast(k, player.getGameProfile().getName());
         return null;
     }
 
@@ -72,14 +72,14 @@ public final class EditLocks {
         Lock lock = LOCKS.get(k);
         if (lock != null && lock.player.equals(player.getUUID())) {
             LOCKS.remove(k);
-            broadcast(player.server, k, "");
+            broadcast(k, "");
         }
     }
 
     /** Wystąpienie zniknęło – blokada nie ma już sensu. */
     public static void forget(ResourceKey<Level> dim, BlockPos pos, MinecraftServer server) {
         GlobalPos k = key(dim, pos);
-        if (LOCKS.remove(k) != null) broadcast(server, k, "");
+        if (LOCKS.remove(k) != null) broadcast(k, "");
     }
 
     public static void releaseAll(MinecraftServer server, UUID player) {
@@ -88,7 +88,7 @@ public final class EditLocks {
             Map.Entry<GlobalPos, Lock> e = it.next();
             if (e.getValue().player.equals(player)) {
                 it.remove();
-                broadcast(server, e.getKey(), "");
+                broadcast(e.getKey(), "");
             }
         }
     }
@@ -101,17 +101,16 @@ public final class EditLocks {
             Map.Entry<GlobalPos, Lock> e = it.next();
             if (now - e.getValue().lastSeen > TIMEOUT_MS || server.getPlayerList().getPlayer(e.getValue().player) == null) {
                 it.remove();
-                broadcast(server, e.getKey(), "");
+                broadcast(e.getKey(), "");
             }
         }
     }
 
-    /** Stan blokad dla gracza, który właśnie wszedł albo zmienił wymiar. */
+    /** Pełny stan blokad dla gracza, który właśnie wszedł (wszystkie wymiary – pakiet zawiera wymiar). */
     static void sendAll(ServerPlayer player) {
         for (Map.Entry<GlobalPos, Lock> e : LOCKS.entrySet()) {
-            if (e.getKey().dimension().equals(player.level().dimension())) {
-                ModNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new LockStatePacket(e.getKey().pos(), e.getValue().name));
-            }
+            ModNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
+                    new LockStatePacket(e.getKey().dimension(), e.getKey().pos(), e.getValue().name));
         }
     }
 
@@ -119,12 +118,11 @@ public final class EditLocks {
         LOCKS.clear();
     }
 
-    private static void broadcast(MinecraftServer server, GlobalPos k, String holder) {
-        LockStatePacket pkt = new LockStatePacket(k.pos(), holder);
-        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-            if (p.level().dimension().equals(k.dimension())) {
-                ModNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> p), pkt);
-            }
-        }
+    /**
+     * Zmiana blokady trafia do wszystkich graczy, także w innych wymiarach – inaczej gracz, który wróci
+     * do wymiaru, widziałby nieaktualną kłódkę na obrazie, którego nikt już nie edytuje.
+     */
+    private static void broadcast(GlobalPos k, String holder) {
+        ModNetwork.CHANNEL.send(PacketDistributor.ALL.noArg(), new LockStatePacket(k.dimension(), k.pos(), holder));
     }
 }

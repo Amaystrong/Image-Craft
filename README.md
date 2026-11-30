@@ -141,13 +141,6 @@ jednego importu.
 
 Serwer ogranicza tempo pakietów od gracza i odsyła edytorowi poprawioną konfigurację, gdy zmiana wychodzi poza limity.
 
-## Komendy
-
-- `/mediadisplay import <url>` – OP: import obrazu z bezpośredniego linku do biblioteki serwera
-- `/mdupload <ścieżka>` – OP: przesłanie pliku albo obrazów z folderu (komenda klienta)
-- `/mediadisplay list` – ostatnie materiały w bibliotece
-- `/mediadisplay give <nazwa|id>` – Media Item z wybranym materiałem
-
 ## Pliki
 
 - Serwer: `world/mediadisplay/` (`files/`, `thumbnails/`, `library.json`, `presets.json`), limity w `world/serverconfig/mediadisplay-server.toml`

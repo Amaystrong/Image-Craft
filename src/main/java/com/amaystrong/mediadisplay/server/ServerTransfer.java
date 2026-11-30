@@ -22,6 +22,8 @@ import java.util.UUID;
 public final class ServerTransfer {
     public static final int CHUNK_SIZE = 32 * 1024;
     private static final int MAX_QUEUE_PER_PLAYER = 64;
+    /** Minimalny koszt jednego żądania w limicie przepustowości (bajty). */
+    private static final int MIN_REQUEST_COST = 4 * 1024;
 
     public record Request(String id, boolean thumbnail, long offset, int length) {}
 
@@ -71,7 +73,9 @@ public final class ServerTransfer {
                         ? FileChunkPacket.missing(r.id(), r.thumbnail())
                         : new FileChunkPacket(r.id(), r.thumbnail(), r.offset(), chunk.total(), chunk.data());
                 ModNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), pkt);
-                int sent = chunk == null ? 64 : chunk.data().length;
+                // Każde żądanie to odczyt z dysku – liczone co najmniej jako MIN_REQUEST_COST, żeby zmodyfikowany klient
+                // nie wymusił tysięcy odczytów na sekundę żądaniami po 1 bajt.
+                int sent = Math.max(MIN_REQUEST_COST, chunk == null ? 0 : chunk.data().length);
                 budget -= sent;
                 totalBudget -= sent;
             }

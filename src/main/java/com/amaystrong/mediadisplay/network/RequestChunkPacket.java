@@ -1,6 +1,7 @@
 package com.amaystrong.mediadisplay.network;
 
 import com.amaystrong.mediadisplay.server.ServerTransfer;
+import com.amaystrong.mediadisplay.util.MediaFiles;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.network.NetworkEvent;
@@ -23,7 +24,7 @@ public record RequestChunkPacket(String id, boolean thumbnail, long offset, int 
 
     public static void handle(RequestChunkPacket p, Supplier<NetworkEvent.Context> ctx) {
         ServerPlayer player = ctx.get().getSender();
-        if (player == null || p.offset < 0 || p.length <= 0) return;
+        if (player == null || p.offset < 0 || p.length <= 0 || !MediaFiles.isValidId(p.id)) return;
         ServerTransfer.enqueue(player, new ServerTransfer.Request(p.id, p.thumbnail, p.offset, p.length));
     }
 }

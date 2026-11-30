@@ -20,12 +20,15 @@ import java.util.UUID;
 public final class UploadManager {
     /** Przerwa, po której kolejny plik nie jest już traktowany jako część tego samego importu. */
     private static final long BATCH_IDLE_MS = 60_000;
+    /** Maksymalny czas bezczynności w trakcie przesyłania pojedynczego pliku (zwalnia bufor z pamięci). */
+    private static final long UPLOAD_IDLE_MS = 30_000;
 
     private static final class Upload {
         final int uploadId;
         final String name;
         final byte[] data;
         int received;
+        long lastActivity = System.currentTimeMillis();
 
         Upload(int uploadId, String name, int size) {
             this.uploadId = uploadId;
@@ -51,7 +54,7 @@ public final class UploadManager {
             reply(player, uploadId, UploadResultPacket.FAILED, "", null, 0);
             return;
         }
-        if (!MediaCommands.canImport(player)) {
+        if (!MediaLibrary.canImport(player)) {
             reply(player, uploadId, UploadResultPacket.FAILED, "", Component.translatable("error.mediadisplay.no_permission"), 0);
             return;
         }
@@ -95,6 +98,7 @@ public final class UploadManager {
         }
         System.arraycopy(bytes, 0, u.data, offset, bytes.length);
         u.received += bytes.length;
+        u.lastActivity = System.currentTimeMillis();
         if (u.received < u.data.length) return;
         UPLOADS.remove(id);
         MediaLibrary lib = MediaLibrary.get();
@@ -104,11 +108,21 @@ public final class UploadManager {
         lib.importBytes(u.data, u.name, id, player.getGameProfile().getName()).whenCompleteAsync((entry, err) -> {
             touch(id);
             if (err != null || entry == null) {
-                reply(player, u.uploadId, UploadResultPacket.FAILED, "", err == null ? null : MediaCommands.failureReason(err), 0);
+                reply(player, u.uploadId, UploadResultPacket.FAILED, "", err == null ? null : MediaLibrary.failureReason(err), 0);
             } else {
                 reply(player, u.uploadId, UploadResultPacket.OK, entry.id(), null, 0);
             }
         }, player.server);
+    }
+
+    static void tick() {
+        long now = System.currentTimeMillis();
+        if (!UPLOADS.isEmpty()) {
+            UPLOADS.values().removeIf(u -> now - u.lastActivity > UPLOAD_IDLE_MS);
+        }
+        if (!BATCHES.isEmpty()) {
+            BATCHES.values().removeIf(b -> now - b.lastActivity >= BATCH_IDLE_MS);
+        }
     }
 
     private static void touch(UUID player) {

@@ -1,5 +1,7 @@
 package com.amaystrong.mediadisplay.util;
 
+import org.jetbrains.annotations.Nullable;
+
 import java.io.IOException;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
@@ -17,6 +19,16 @@ import java.util.Set;
  */
 public final class MediaFiles {
     private MediaFiles() {}
+
+    /** Pełny skrót SHA-256 (64 małe znaki szesnastkowe) – chroni przed wyjściem poza katalog (Path Traversal). */
+    public static boolean isValidId(@Nullable String id) {
+        if (id == null || id.length() != 64) return false;
+        for (int i = 0; i < 64; i++) {
+            char c = id.charAt(i);
+            if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+        }
+        return true;
+    }
 
     public static boolean deleteIfExists(Path p) throws IOException {
         try {

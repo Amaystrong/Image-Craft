@@ -16,10 +16,11 @@ import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
-import java.text.SimpleDateFormat;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.Date;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -28,6 +29,7 @@ import java.util.function.Supplier;
 public class LibraryGrid extends AbstractWidget {
     private static final int CELL = 30;
     private static final int GAP = 3;
+    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     private final Supplier<String> selected;
     private final Consumer<MediaEntry> onPick;
@@ -154,7 +156,7 @@ public class LibraryGrid extends AbstractWidget {
         lines.add(Component.translatable("gui.mediadisplay.media_info", e.format().displayName, e.resolution(),
                 MediaEditorScreen.formatSize(e.size())).withStyle(s -> s.withColor(0xA0A8B4)));
         lines.add(Component.translatable("gui.mediadisplay.author", e.authorName(),
-                new SimpleDateFormat("yyyy-MM-dd HH:mm").format(new Date(e.importedAt()))).withStyle(s -> s.withColor(0x7A8494)));
+                Instant.ofEpochMilli(e.importedAt()).atZone(ZoneId.systemDefault()).format(DATE_FMT)).withStyle(s -> s.withColor(0x7A8494)));
         return lines;
     }
 

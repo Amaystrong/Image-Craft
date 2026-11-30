@@ -30,6 +30,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Trwały cache klienta wewnątrz instancji gry: mediadisplay/cache/
@@ -51,6 +52,21 @@ public final class ClientCache {
     private static final Map<String, Info> INDEX = new HashMap<>();
     private static boolean loaded;
     private static boolean dirty;
+    /** Indeks zapisywany zbiorczo – najwyżej co tyle ms (zamiast po każdym pobranym pliku). */
+    private static final long SAVE_INTERVAL_MS = 5_000;
+    private static long lastSaveMs;
+
+    /** Katalogi cache już utworzone w tej sesji – bez sprawdzania dysku przy każdym zapytaniu o ścieżkę. */
+    private static final Set<String> CREATED_DIRS = ConcurrentHashMap.newKeySet();
+
+    /**
+     * Krótka pamięć wyniku „czy plik jest na dysku” – renderowanie i menedżer pobierania pytają o to co klatkę
+     * dla każdego obrazu. Czyszczona przy każdej zmianie plików cache (pobranie, usunięcie, czyszczenie, katalog).
+     */
+    private static final long PRESENCE_TTL_MS = 5_000;
+    private static final int PRESENCE_MAX = 20_000;
+    private record Presence(boolean present, long until) {}
+    private static final Map<Path, Presence> PRESENCE = new ConcurrentHashMap<>();
 
     private ClientCache() {}
 
@@ -60,23 +76,57 @@ public final class ClientCache {
 
     static Path dir(String name) {
         Path p = root().resolve(name);
-        try {
-            Files.createDirectories(p);
-        } catch (IOException ignored) {
+        if (!CREATED_DIRS.contains(name)) {
+            try {
+                Files.createDirectories(p);
+                CREATED_DIRS.add(name);
+            } catch (IOException ignored) {
+            }
         }
         return p;
     }
 
+    /** Plik jest na dysku (i ma oczekiwany rozmiar, gdy {@code expectedSize >= 0}) – z krótką pamięcią wyniku. */
+    private static boolean exists(Path p, long expectedSize) {
+        long now = System.currentTimeMillis();
+        Presence cached = PRESENCE.get(p);
+        if (cached != null && now < cached.until()) return cached.present();
+        boolean present;
+        try {
+            present = Files.isRegularFile(p) && (expectedSize < 0 || Files.size(p) == expectedSize);
+        } catch (IOException ex) {
+            present = false;
+        }
+        if (PRESENCE.size() >= PRESENCE_MAX) PRESENCE.clear();
+        PRESENCE.put(p, new Presence(present, now + PRESENCE_TTL_MS));
+        return present;
+    }
+
+    /** Pliki cache albo katalog biblioteki się zmieniły – kolejne sprawdzenia czytają dysk od nowa. */
+    public static void invalidatePresence() {
+        PRESENCE.clear();
+    }
+
+    private static Path safeResolve(Path dir, String fileName) {
+        Path base = dir.toAbsolutePath().normalize();
+        Path p = base.resolve(fileName).normalize();
+        if (!p.startsWith(base)) throw new IllegalArgumentException("Invalid cache file name: " + fileName);
+        return p;
+    }
+
     public static Path fileFor(String id, MediaFormat format) {
-        return dir(format == MediaFormat.GIF ? "gifs" : "images").resolve(id + "." + format.extension);
+        if (!MediaFiles.isValidId(id)) throw new IllegalArgumentException("Invalid media id");
+        return safeResolve(dir(format == MediaFormat.GIF ? "gifs" : "images"), id + "." + format.extension);
     }
 
     public static Path thumbnailFor(String id) {
-        return dir("thumbnails").resolve(id + ".png");
+        if (!MediaFiles.isValidId(id)) throw new IllegalArgumentException("Invalid media id");
+        return safeResolve(dir("thumbnails"), id + ".png");
     }
 
     static Path partFor(String id, boolean thumbnail) {
-        return dir("downloads").resolve(id + (thumbnail ? ".thumb" : "") + ".part");
+        if (!MediaFiles.isValidId(id)) throw new IllegalArgumentException("Invalid media id");
+        return safeResolve(dir("downloads"), id + (thumbnail ? ".thumb" : "") + ".part");
     }
 
     /** W grze jednoosobowej klient czyta pliki prosto z biblioteki świata (bez podwójnych kopii). */
@@ -93,24 +143,22 @@ public final class ClientCache {
     /** Plik do wyświetlenia albo null, gdy jeszcze go nie ma. */
     @Nullable
     public static Path resolve(MediaEntry e) {
+        if (!MediaFiles.isValidId(e.id())) return null;
         MediaLibrary lib = localLibrary();
         if (lib != null) {
             Path p = lib.fileFor(e);
-            return Files.isRegularFile(p) ? p : null;
+            return exists(p, -1) ? p : null;
         }
         Path p = fileFor(e.id(), e.format());
-        try {
-            return Files.isRegularFile(p) && Files.size(p) == e.size() ? p : null;
-        } catch (IOException ex) {
-            return null;
-        }
+        return exists(p, e.size()) ? p : null;
     }
 
     @Nullable
     public static Path resolveThumbnail(String id) {
+        if (!MediaFiles.isValidId(id)) return null;
         MediaLibrary lib = localLibrary();
         Path p = lib != null ? lib.thumbnailFor(id) : thumbnailFor(id);
-        return Files.isRegularFile(p) ? p : null;
+        return exists(p, -1) ? p : null;
     }
 
     public static boolean has(MediaEntry e) {
@@ -135,6 +183,7 @@ public final class ClientCache {
             JsonObject root = JsonParser.parseString(Files.readString(idx, StandardCharsets.UTF_8)).getAsJsonObject();
             JsonObject files = root.getAsJsonObject("files");
             for (Map.Entry<String, JsonElement> en : files.entrySet()) {
+                if (!MediaFiles.isValidId(en.getKey())) continue;
                 JsonObject o = en.getValue().getAsJsonObject();
                 Info info = new Info();
                 info.format = o.get("format").getAsString();
@@ -181,7 +230,8 @@ public final class ClientCache {
         info.servers.add(currentServerKey());
         dirty = true;
         enforceLimit(protectedIds);
-        save();
+        invalidatePresence();
+        // zapis indeksu zbiorczo w saveIfDue()
     }
 
     public static synchronized long totalSize() {
@@ -222,6 +272,7 @@ public final class ClientCache {
             INDEX.remove(en.getKey());
             dirty = true;
         }
+        invalidatePresence();
     }
 
     /**
@@ -233,6 +284,7 @@ public final class ClientCache {
         ensureLoaded();
         String key = currentServerKey();
         for (String id : ids) {
+            if (!MediaFiles.isValidId(id)) continue;
             Info info = INDEX.get(id);
             if (info != null) {
                 info.servers.remove(key);
@@ -245,6 +297,7 @@ public final class ClientCache {
             deleteQuietly(partFor(id, false));
             deleteQuietly(partFor(id, true));
         }
+        invalidatePresence();
         save();
     }
 
@@ -263,7 +316,7 @@ public final class ClientCache {
             if (!inCatalog && en.getValue().servers.contains(key)) gone.add(en.getKey());
         }
         if (!gone.isEmpty()) forgetForCurrentServer(gone);
-        else save();
+        // bez zmian w plikach – zapis indeksu zbiorczo w saveIfDue()
     }
 
     /** Nowe materiały serwera, które są już w cache (np. z innego serwera) – przypisanie do tego serwera. */
@@ -272,10 +325,10 @@ public final class ClientCache {
         ensureLoaded();
         String key = currentServerKey();
         for (String id : ids) {
+            if (!MediaFiles.isValidId(id)) continue;
             Info info = INDEX.get(id);
             if (info != null && info.servers.add(key)) dirty = true;
         }
-        save();
     }
 
     private static MediaFormat formatOf(Info info) {
@@ -302,11 +355,18 @@ public final class ClientCache {
         }
         INDEX.clear();
         dirty = true;
+        invalidatePresence();
         save();
+    }
+
+    /** Co tick klienta: zbiorczy zapis zmienionego indeksu (najwyżej co {@link #SAVE_INTERVAL_MS}). */
+    public static synchronized void saveIfDue() {
+        if (dirty && System.currentTimeMillis() - lastSaveMs >= SAVE_INTERVAL_MS) save();
     }
 
     public static synchronized void save() {
         if (!dirty) return;
+        lastSaveMs = System.currentTimeMillis();
         JsonObject files = new JsonObject();
         for (Map.Entry<String, Info> en : INDEX.entrySet()) {
             JsonObject o = new JsonObject();
@@ -327,6 +387,7 @@ public final class ClientCache {
             Path target = root().resolve("cache_index.json");
             Path tmp = root().resolve("cache_index.json.tmp");
             Files.writeString(tmp, GSON.toJson(root), StandardCharsets.UTF_8);
+            MediaFiles.prepareReplace(target);
             Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
             dirty = false;
         } catch (IOException ex) {

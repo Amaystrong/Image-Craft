@@ -847,11 +847,12 @@ public class MediaEditorScreen extends Screen {
             closeWith(Component.translatable("message.mediadisplay.editor_removed"));
             return false;
         }
-        if (mc.player.distanceToSqr(Vec3.atCenterOf(pos)) > (MediaDisplay.EDIT_RANGE + 1) * (MediaDisplay.EDIT_RANGE + 1)) {
+        double maxRange = MediaDisplay.EDIT_RANGE + 1.0;
+        if (mc.player.getEyePosition().distanceToSqr(Vec3.atCenterOf(pos)) > maxRange * maxRange) {
             closeWith(Component.translatable("message.mediadisplay.editor_too_far"));
             return false;
         }
-        String holder = MountTracker.lockHolder(pos);
+        String holder = MountTracker.lockHolder(mc.level, pos);
         String me = mc.player.getGameProfile().getName();
         if (holder != null && !holder.equals(me)) {
             closeWith(Component.translatable("message.mediadisplay.locked", holder));

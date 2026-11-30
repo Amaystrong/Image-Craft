@@ -1,7 +1,7 @@
 package com.amaystrong.mediadisplay.network;
 
-import com.amaystrong.mediadisplay.server.MediaCommands;
 import com.amaystrong.mediadisplay.server.PacketLimiter;
+import com.amaystrong.mediadisplay.server.UrlFetcher;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.network.NetworkEvent;
@@ -21,6 +21,6 @@ public record ImportUrlPacket(String url) {
 
     public static void handle(ImportUrlPacket p, Supplier<NetworkEvent.Context> ctx) {
         ServerPlayer player = ctx.get().getSender();
-        if (player != null && PacketLimiter.allow(player, PacketLimiter.Kind.LIBRARY)) MediaCommands.startUrlImport(player, p.url);
+        if (player != null && PacketLimiter.allow(player, PacketLimiter.Kind.LIBRARY)) UrlFetcher.startImport(player, p.url);
     }
 }

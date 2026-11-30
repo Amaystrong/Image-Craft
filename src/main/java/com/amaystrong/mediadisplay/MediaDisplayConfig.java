@@ -61,7 +61,7 @@ public final class MediaDisplayConfig {
         GIF_MEMORY_MB = c.comment("Maksymalna pamiec karty graficznej na jeden GIF (MB); wieksze animacje sa zmniejszane").defineInRange("gifMemoryMb", 128, 16, 2048);
         c.pop();
         c.push("gui");
-        UI_SCALE = c.comment("Skala okien moda, niezalezna od skali GUI gry (0 = automatycznie wg rozdzielczosci, 1-8 = stala)").defineInRange("uiScale", 0, 0, 8);
+        UI_SCALE = c.comment("Skala okien moda, niezalezna od skali GUI gry (0 = automatycznie wg rozdzielczosci, 1-6 = stala)").defineInRange("uiScale", 0, 0, 6);
         c.pop();
         CLIENT_SPEC = c.build();
     }

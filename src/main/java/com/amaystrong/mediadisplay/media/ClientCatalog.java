@@ -1,5 +1,6 @@
 package com.amaystrong.mediadisplay.media;
 
+import com.amaystrong.mediadisplay.util.MediaFiles;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -20,7 +21,11 @@ public final class ClientCatalog {
 
     public static void apply(boolean reset, Collection<MediaEntry> entries) {
         if (reset) ENTRIES.clear();
-        for (MediaEntry e : entries) ENTRIES.put(e.id(), e);
+        for (MediaEntry e : entries) {
+            if (MediaFiles.isValidId(e.id()) && e.width() > 0 && e.height() > 0 && e.size() > 0) {
+                ENTRIES.put(e.id(), e);
+            }
+        }
         revision++;
     }
 

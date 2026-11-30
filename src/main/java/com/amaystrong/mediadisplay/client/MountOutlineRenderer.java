@@ -83,7 +83,7 @@ public final class MountOutlineRenderer {
         String me = mc.player.getGameProfile().getName();
         VertexConsumer icon = buffers.getBuffer(RenderType.text(PADLOCK));
         for (MediaMountBlockEntity be : mounts) {
-            String holder = MountTracker.lockHolder(be.getBlockPos());
+            String holder = MountTracker.lockHolder(mc.level, be.getBlockPos());
             if (holder == null || holder.equals(me) || be.getLevel() != mc.level
                     || Vec3.atCenterOf(be.getBlockPos()).distanceToSqr(cam) > maxSq) continue;
             pose.pushPose();
@@ -108,7 +108,7 @@ public final class MountOutlineRenderer {
     }
 
     private static float[] colorFor(MediaMountBlockEntity be, MediaMountBlockEntity target) {
-        if (MountTracker.lockHolder(be.getBlockPos()) != null) return LOCKED;
+        if (MountTracker.lockHolder(be.getLevel(), be.getBlockPos()) != null) return LOCKED;
         return be == target ? TARGETED : STANDARD;
     }
 

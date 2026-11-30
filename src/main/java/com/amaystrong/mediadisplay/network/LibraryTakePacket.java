@@ -5,7 +5,6 @@ import com.amaystrong.mediadisplay.item.MediaItem;
 import com.amaystrong.mediadisplay.media.MediaEntry;
 import com.amaystrong.mediadisplay.media.Preset;
 import com.amaystrong.mediadisplay.registry.ModItems;
-import com.amaystrong.mediadisplay.server.MediaCommands;
 import com.amaystrong.mediadisplay.server.MediaLibrary;
 import com.amaystrong.mediadisplay.server.PacketLimiter;
 import com.amaystrong.mediadisplay.server.PresetLibrary;
@@ -81,7 +80,7 @@ public record LibraryTakePacket(boolean preset, List<String> ids, boolean toInve
             } else {
                 MediaEntry e = entry(id);
                 if (e == null) continue;
-                stack = MediaItem.withConfig(new ItemStack(ModItems.MEDIA_ITEM.get()), MediaCommands.defaultConfigFor(e));
+                stack = MediaItem.withConfig(new ItemStack(ModItems.MEDIA_ITEM.get()), MediaConfig.defaultFor(e));
             }
             if (!player.getInventory().add(stack)) {
                 player.inventoryMenu.broadcastChanges();

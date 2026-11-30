@@ -2,6 +2,7 @@ package com.amaystrong.mediadisplay.network;
 
 import com.amaystrong.mediadisplay.media.ClientPresets;
 import com.amaystrong.mediadisplay.media.Preset;
+import com.amaystrong.mediadisplay.server.PresetLibrary;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraftforge.network.NetworkEvent;
 
@@ -14,20 +15,19 @@ public record PresetSyncPacket(boolean reset, List<Preset> presets, List<String>
 
     public static void encode(PresetSyncPacket p, FriendlyByteBuf buf) {
         buf.writeBoolean(p.reset);
-        buf.writeVarInt(p.presets.size());
-        for (Preset preset : p.presets) preset.write(buf);
-        buf.writeVarInt(p.removed.size());
-        for (String id : p.removed) buf.writeUtf(id, 64);
+        int n = Math.min(p.presets.size(), PresetLibrary.MAX_TOTAL);
+        buf.writeVarInt(n);
+        for (int i = 0; i < n; i++) p.presets.get(i).write(buf);
+        ModNetwork.writeIds(buf, p.removed);
     }
 
     public static PresetSyncPacket decode(FriendlyByteBuf buf) {
         boolean reset = buf.readBoolean();
         int n = buf.readVarInt();
-        List<Preset> list = new ArrayList<>(Math.min(n, 1024));
+        if (n < 0 || n > PresetLibrary.MAX_TOTAL) throw new IllegalArgumentException("Invalid preset count: " + n);
+        List<Preset> list = new ArrayList<>(n);
         for (int i = 0; i < n; i++) list.add(Preset.read(buf));
-        int r = buf.readVarInt();
-        List<String> removed = new ArrayList<>(Math.min(r, 1024));
-        for (int i = 0; i < r; i++) removed.add(buf.readUtf(64));
+        List<String> removed = ModNetwork.readIds(buf);
         return new PresetSyncPacket(reset, list, removed);
     }
 

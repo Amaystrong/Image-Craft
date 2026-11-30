@@ -106,7 +106,7 @@ public class MediaMountBlock extends BaseEntityBlock implements SimpleWaterlogge
         BlockPos below = pos.below();
         BlockState under = level.getBlockState(below);
         FluidState underFluid = under.getFluidState();
-        return under.isSolid() || (underFluid.isSource() && underFluid.is(FluidTags.WATER));
+        return under.isFaceSturdy(level, below, Direction.UP) || (underFluid.isSource() && underFluid.is(FluidTags.WATER));
     }
 
     @Override

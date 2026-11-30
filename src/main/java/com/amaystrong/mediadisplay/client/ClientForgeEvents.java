@@ -3,6 +3,7 @@ package com.amaystrong.mediadisplay.client;
 import com.amaystrong.mediadisplay.MediaDisplay;
 import com.amaystrong.mediadisplay.block.MediaMountBlockEntity;
 import com.amaystrong.mediadisplay.block.MountTracker;
+import com.amaystrong.mediadisplay.client.cache.ClientCache;
 import com.amaystrong.mediadisplay.client.cache.DownloadManager;
 import com.amaystrong.mediadisplay.client.cache.ClientPrefs;
 import com.amaystrong.mediadisplay.client.gui.LibraryScreen;
@@ -23,10 +24,7 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientChatReceivedEvent;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraft.network.chat.contents.TranslatableContents;
-import com.mojang.brigadier.arguments.StringArgumentType;
-import net.minecraft.commands.Commands;
 import net.minecraftforge.client.event.InputEvent;
-import net.minecraftforge.client.event.RegisterClientCommandsEvent;
 import net.minecraftforge.client.event.RenderGuiOverlayEvent;
 import net.minecraftforge.client.event.RenderHandEvent;
 import net.minecraftforge.client.event.RenderHighlightEvent;
@@ -38,8 +36,6 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-import java.nio.file.Path;
-import java.util.List;
 import java.util.Optional;
 
 @Mod.EventBusSubscriber(modid = MediaDisplay.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
@@ -110,6 +106,7 @@ public final class ClientForgeEvents {
         if (!mc.options.keyAttack.isDown()) attackLatch = false;
         if (!mc.options.keyUse.isDown()) useLatch = false;
         DownloadManager.tick();
+        ClientCache.saveIfDue();
         MediaPathCopy.tick();
         MediaTextureManager.tick();
         ClientUpload.tick();
@@ -183,18 +180,5 @@ public final class ClientForgeEvents {
         ClientUpload.reset();
         MediaPathCopy.reset();
         EditorCamera.clear();
-    }
-
-    /** /mdupload <ścieżka do pliku> – import pliku z dysku przez OP bez otwierania edytora. */
-    @SubscribeEvent
-    public static void onRegisterClientCommands(RegisterClientCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("mdupload")
-                .then(Commands.argument("path", StringArgumentType.greedyString())
-                        .executes(ctx -> {
-                            String raw = StringArgumentType.getString(ctx, "path").trim();
-                            if (raw.length() > 1 && raw.startsWith("\"") && raw.endsWith("\"")) raw = raw.substring(1, raw.length() - 1);
-                            ClientUpload.enqueueFiles(List.of(Path.of(raw)));
-                            return 1;
-                        })));
     }
 }

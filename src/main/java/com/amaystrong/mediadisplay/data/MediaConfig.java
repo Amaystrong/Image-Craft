@@ -1,6 +1,8 @@
 package com.amaystrong.mediadisplay.data;
 
 import com.amaystrong.mediadisplay.MediaDisplayConfig;
+import com.amaystrong.mediadisplay.media.MediaEntry;
+import com.amaystrong.mediadisplay.util.MediaFiles;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.util.Mth;
@@ -136,6 +138,14 @@ public final class MediaConfig {
         return 1f - (anchor / 3) * 0.5f;
     }
 
+    /** Domyślna konfiguracja dla materiału: proporcje obrazu, dłuższy bok 2 bloki. */
+    public static MediaConfig defaultFor(MediaEntry e) {
+        MediaConfig c = new MediaConfig();
+        c.mediaId = e.id();
+        c.applyDefaultSize(e.width(), e.height());
+        return c.sanitize();
+    }
+
     /** Domyślny rozmiar dla materiału: proporcje obrazu, dłuższy bok 2 bloki. */
     public void applyDefaultSize(int width, int height) {
         float aspect = (float) Math.max(1, width) / Math.max(1, height);
@@ -259,7 +269,7 @@ public final class MediaConfig {
         pulsePeriod = clampFinite(pulsePeriod, MIN_PERIOD, MAX_PERIOD, 1.5f);
         fadeAmount = clampFinite(fadeAmount, 0f, 1f, 0f);
         fadePeriod = clampFinite(fadePeriod, MIN_PERIOD, MAX_PERIOD, 2f);
-        if (mediaId.length() > 64 || !mediaId.matches("[0-9a-f]*")) {
+        if (!mediaId.isEmpty() && !MediaFiles.isValidId(mediaId)) {
             mediaId = "";
         }
         if (sourceType.isEmpty() || sourceType.length() > 32) {

@@ -33,7 +33,13 @@ public record PresetSavePacket(String name, MediaConfig config) {
         if (result instanceof Preset preset) {
             player.sendSystemMessage(Component.translatable("message.mediadisplay.preset_saved", preset.name()).withStyle(ChatFormatting.GREEN));
         } else {
-            player.sendSystemMessage(Component.translatable((String) result, PresetLibrary.MAX_PER_PLAYER).withStyle(ChatFormatting.RED));
+            String key = (String) result;
+            Component msg = switch (key) {
+                case "error.mediadisplay.preset_limit" -> Component.translatable(key, PresetLibrary.MAX_PER_PLAYER);
+                case "error.mediadisplay.preset_limit_total" -> Component.translatable(key, PresetLibrary.MAX_TOTAL);
+                default -> Component.translatable(key);
+            };
+            player.sendSystemMessage(msg.copy().withStyle(ChatFormatting.RED));
         }
     }
 }

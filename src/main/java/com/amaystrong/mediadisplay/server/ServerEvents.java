@@ -6,7 +6,6 @@ import com.amaystrong.mediadisplay.network.CatalogSyncPacket;
 import com.amaystrong.mediadisplay.network.ModNetwork;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
@@ -41,11 +40,6 @@ public final class ServerEvents {
         EditLocks.clear();
         PacketLimiter.clear();
         ServerMounts.clear();
-    }
-
-    @SubscribeEvent
-    public static void onRegisterCommands(RegisterCommandsEvent event) {
-        MediaCommands.register(event.getDispatcher());
     }
 
     /** Po wejściu klient dostaje katalog identyfikatorów; logowanie nie czeka na pliki. */
@@ -86,10 +80,8 @@ public final class ServerEvents {
 
     @SubscribeEvent
     public static void onChangeDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) {
-            EditLocks.releaseAll(player.server, player.getUUID());
-            EditLocks.sendAll(player);
-        }
+        // Klient zna już blokady ze wszystkich wymiarów – wystarczy zwolnić blokady tego gracza.
+        if (event.getEntity() instanceof ServerPlayer player) EditLocks.releaseAll(player.server, player.getUUID());
     }
 
     @SubscribeEvent
@@ -99,6 +91,9 @@ public final class ServerEvents {
         if (server == null) return;
         ServerTransfer.tick(server);
         ServerMounts.tick(server);
-        if (server.getTickCount() % 20 == 0) EditLocks.tick(server);
+        if (server.getTickCount() % 20 == 0) {
+            EditLocks.tick(server);
+            UploadManager.tick();
+        }
     }
 }

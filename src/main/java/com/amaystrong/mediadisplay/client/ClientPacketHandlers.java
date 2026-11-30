@@ -8,8 +8,10 @@ import com.amaystrong.mediadisplay.media.ClientCatalog;
 import com.amaystrong.mediadisplay.media.MediaEntry;
 import com.amaystrong.mediadisplay.network.CatalogSyncPacket;
 import com.amaystrong.mediadisplay.network.EditorSyncPacket;
+import com.amaystrong.mediadisplay.util.MediaFiles;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 /** Obsługa pakietów serwera, które dotykają klas tylko klienta (cache, tekstury, ekrany). */
@@ -18,15 +20,18 @@ public final class ClientPacketHandlers {
 
     public static void catalog(CatalogSyncPacket p) {
         ClientCatalog.apply(p.reset(), p.entries());
+        // Nowe lub usunięte materiały (w świecie jednoosobowym także nowe pliki na dysku) – sprawdzenia od nowa.
+        ClientCache.invalidatePresence();
         if (!p.entries().isEmpty() && !p.complete()) {
-            ClientCache.claimForCurrentServer(p.entries().stream().map(MediaEntry::id).toList());
+            ClientCache.claimForCurrentServer(p.entries().stream().map(MediaEntry::id).filter(MediaFiles::isValidId).toList());
         }
-        if (!p.removed().isEmpty()) {
+        List<String> validRemoved = p.removed().stream().filter(MediaFiles::isValidId).toList();
+        if (!validRemoved.isEmpty()) {
             // Trwałe usunięcie przez OP: anulowanie pobrań, zwolnienie tekstur i cache (chyba że plik współdzielony).
-            ClientCatalog.remove(p.removed());
-            DownloadManager.forget(p.removed());
-            MediaTextureManager.forget(p.removed());
-            ClientCache.forgetForCurrentServer(p.removed());
+            ClientCatalog.remove(validRemoved);
+            DownloadManager.forget(validRemoved);
+            MediaTextureManager.forget(validRemoved);
+            ClientCache.forgetForCurrentServer(validRemoved);
         }
         if (p.complete()) {
             Set<String> ids = new HashSet<>();

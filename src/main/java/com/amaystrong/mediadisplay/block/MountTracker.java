@@ -1,6 +1,9 @@
 package com.amaystrong.mediadisplay.block;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -17,8 +20,8 @@ import java.util.WeakHashMap;
  */
 public final class MountTracker {
     private static final Set<MediaMountBlockEntity> CLIENT_MOUNTS = Collections.newSetFromMap(new WeakHashMap<>());
-    /** Kto edytuje dane wystąpienie (wg serwera). */
-    private static final Map<BlockPos, String> LOCKS = new HashMap<>();
+    /** Kto edytuje dane wystąpienie w danym wymiarze (wg serwera). */
+    private static final Map<GlobalPos, String> LOCKS = new HashMap<>();
     /** Wystąpienie edytowane przez tego klienta: dane z serwera nie nadpisują lokalnego podglądu. */
     @Nullable
     private static volatile BlockPos editingPos;
@@ -47,14 +50,15 @@ public final class MountTracker {
         editingPos = null;
     }
 
-    public static void setLock(BlockPos pos, String holder) {
-        if (holder == null || holder.isEmpty()) LOCKS.remove(pos);
-        else LOCKS.put(pos.immutable(), holder);
+    public static void setLock(ResourceKey<Level> dimension, BlockPos pos, String holder) {
+        GlobalPos key = GlobalPos.of(dimension, pos.immutable());
+        if (holder == null || holder.isEmpty()) LOCKS.remove(key);
+        else LOCKS.put(key, holder);
     }
 
     @Nullable
-    public static String lockHolder(BlockPos pos) {
-        return LOCKS.get(pos);
+    public static String lockHolder(@Nullable Level level, BlockPos pos) {
+        return level == null ? null : LOCKS.get(GlobalPos.of(level.dimension(), pos));
     }
 
     public static void setEditing(@Nullable BlockPos pos) {

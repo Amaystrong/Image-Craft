@@ -483,9 +483,4 @@ public class EditorPreview {
             line(vc, m, p[i], p[i + 4], argb, 1f, 0.2f);
         }
     }
-
-    private static void label(GuiGraphics g, Font font, Matrix4f m, Vector3f p, String text, int color) {
-        Vector4f q = transform(m, p);
-        g.drawString(font, text, Math.round(q.x - font.width(text) / 2f), Math.round(q.y - 4), color, true);
-    }
 }

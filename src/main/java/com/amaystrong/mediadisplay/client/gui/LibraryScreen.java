@@ -27,10 +27,11 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 import java.nio.file.Path;
-import java.text.SimpleDateFormat;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -39,6 +40,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -65,6 +67,7 @@ public class LibraryScreen extends Screen {
     private static final int VIEW_ROW = 14;
     private static final int FOLDER_ROW = 12;
     private static final long DOUBLE_CLICK_MS = 300;
+    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     public enum View {
         ALL("all"), FAVORITES("favorites"), RECENT("recent"), PRESETS("presets"), FOLDERS("folders");
@@ -517,7 +520,7 @@ public class LibraryScreen extends Screen {
         for (Item it : selectedItems()) if (!it.isPreset()) ids.add(it.id());
         if (ids.isEmpty()) return;
         // Bez okna potwierdzenia (specyfikacja); usunięcie nie podlega cofaniu.
-        ModNetwork.CHANNEL.sendToServer(new LibraryDeletePacket(ids));
+        sendBatched(ids, LibraryDeletePacket::new);
         selected.clear();
         anchorKey = null;
     }
@@ -527,9 +530,16 @@ public class LibraryScreen extends Screen {
         List<String> ids = new ArrayList<>();
         for (Item it : selectedItems()) if (it.preset() != null) ids.add(it.preset().id());
         if (ids.isEmpty()) return;
-        ModNetwork.CHANNEL.sendToServer(new PresetDeletePacket(ids));
+        sendBatched(ids, PresetDeletePacket::new);
         selected.clear();
         anchorKey = null;
+    }
+
+    /** Pakiet mieści najwyżej {@link ModNetwork#MAX_IDS} identyfikatorów – większe zaznaczenie idzie w kilku paczkach. */
+    private static void sendBatched(List<String> ids, Function<List<String>, Object> packet) {
+        for (int i = 0; i < ids.size(); i += ModNetwork.MAX_IDS) {
+            ModNetwork.CHANNEL.sendToServer(packet.apply(List.copyOf(ids.subList(i, Math.min(ids.size(), i + ModNetwork.MAX_IDS)))));
+        }
     }
 
     private void openPrompt(Prompt p) {
@@ -554,9 +564,9 @@ public class LibraryScreen extends Screen {
         String text = promptText.trim();
         if (!ids.isEmpty()) {
             if (prompt == Prompt.RENAME && !text.isEmpty()) {
-                ModNetwork.CHANNEL.sendToServer(new LibraryEditPacket(ids, text, null));
+                sendBatched(ids, batch -> new LibraryEditPacket(batch, text, null));
             } else if (prompt == Prompt.FOLDER) {
-                ModNetwork.CHANNEL.sendToServer(new LibraryEditPacket(ids, null, text));
+                sendBatched(ids, batch -> new LibraryEditPacket(batch, null, text));
             }
         }
         cancelPrompt();
@@ -1008,7 +1018,7 @@ public class LibraryScreen extends Screen {
         lines.add(Component.translatable("gui.mediadisplay.media_info", e.format().displayName, e.resolution(),
                 MediaEditorScreen.formatSize(e.size())).withStyle(s -> s.withColor(0xA0A8B4)));
         lines.add(Component.translatable("gui.mediadisplay.author", e.authorName(),
-                new SimpleDateFormat("yyyy-MM-dd HH:mm").format(new Date(e.importedAt()))).withStyle(s -> s.withColor(0x7A8494)));
+                Instant.ofEpochMilli(e.importedAt()).atZone(ZoneId.systemDefault()).format(DATE_FMT)).withStyle(s -> s.withColor(0x7A8494)));
         if (!e.folder().isEmpty()) {
             lines.add(Component.translatable("gui.mediadisplay.lib.in_folder", e.folder()).withStyle(s -> s.withColor(0x7A8494)));
         }

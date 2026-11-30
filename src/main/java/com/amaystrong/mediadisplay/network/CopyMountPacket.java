@@ -30,6 +30,10 @@ public record CopyMountPacket(BlockPos pos) {
         if (!ModNetwork.holdsMediaItem(player) || !ModNetwork.inEditRange(player, p.pos)) return;
         MediaMountBlockEntity be = ModNetwork.mountAt(player, p.pos);
         if (be == null) return;
+        if (!player.isCreative() && !player.hasPermissions(2)) {
+            player.displayClientMessage(Component.translatable("error.mediadisplay.copy_creative"), true);
+            return;
+        }
 
         ItemStack copy = MediaItem.withConfig(new ItemStack(ModItems.MEDIA_ITEM.get()), be.getConfig().copy());
         if (!player.getInventory().add(copy)) {

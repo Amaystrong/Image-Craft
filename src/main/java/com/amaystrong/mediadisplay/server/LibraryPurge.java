@@ -45,10 +45,9 @@ public final class LibraryPurge {
 
     /** Gracz, który był offline w chwili usuwania: czyszczenie wg listy usuniętych materiałów. */
     static void cleanOnLogin(ServerPlayer player) {
-        MediaLibrary lib = MediaLibrary.get();
-        if (lib == null) return;
-        boolean changed = cleanDeleted(player.getInventory(), lib);
-        changed |= cleanDeleted(player.getEnderChestInventory(), lib);
+        if (MediaLibrary.get() == null) return;
+        boolean changed = cleanDeleted(player.getInventory());
+        changed |= cleanDeleted(player.getEnderChestInventory());
         if (changed) player.containerMenu.broadcastChanges();
     }
 
@@ -69,7 +68,7 @@ public final class LibraryPurge {
         return changed;
     }
 
-    private static boolean cleanDeleted(Container c, MediaLibrary lib) {
+    private static boolean cleanDeleted(Container c) {
         boolean changed = false;
         for (int i = 0; i < c.getContainerSize(); i++) {
             ItemStack stack = c.getItem(i);

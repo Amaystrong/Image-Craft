@@ -43,15 +43,9 @@ public final class EditorMath {
 
     /** Edytowana oś (do wyróżnienia w podglądzie i w świecie). */
     public enum AxisKind {
-        OFFSET_X(0xFFFF5A5A), OFFSET_Y(0xFF5AD25A), OFFSET_Z(0xFF5A9BFF),
-        ROT_X(0xFFFF5A5A), ROT_Y(0xFF5AD25A), ROT_Z(0xFF5A9BFF),
-        SCALE_X(0xFFFF5A5A), SCALE_Y(0xFF5AD25A);
-
-        public final int color;
-
-        AxisKind(int color) {
-            this.color = color;
-        }
+        OFFSET_X, OFFSET_Y, OFFSET_Z,
+        ROT_X, ROT_Y, ROT_Z,
+        SCALE_X, SCALE_Y;
 
         /** Kierunek osi w układzie bazowym (jednostkowy). */
         public Vector3f direction(MediaConfig c) {

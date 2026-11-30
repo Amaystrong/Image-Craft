@@ -52,10 +52,6 @@ public final class ContextMenu {
         return i >= 0 && i < entries.size() ? i : -1;
     }
 
-    public boolean isMouseOver(double mx, double my) {
-        return mx >= x && mx < x + w && my >= y && my < y + h;
-    }
-
     public void render(GuiGraphics g, int mouseX, int mouseY) {
         Font font = Minecraft.getInstance().font;
         g.pose().pushPose();

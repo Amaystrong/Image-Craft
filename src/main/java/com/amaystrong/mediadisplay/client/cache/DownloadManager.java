@@ -8,6 +8,7 @@ import com.amaystrong.mediadisplay.client.texture.MediaTextureManager;
 import com.amaystrong.mediadisplay.item.MediaItem;
 import com.amaystrong.mediadisplay.media.ClientCatalog;
 import com.amaystrong.mediadisplay.media.MediaEntry;
+import com.amaystrong.mediadisplay.media.MediaFormat;
 import com.amaystrong.mediadisplay.network.FileChunkPacket;
 import com.amaystrong.mediadisplay.network.ModNetwork;
 import com.amaystrong.mediadisplay.network.RequestChunkPacket;
@@ -50,6 +51,8 @@ public final class DownloadManager {
     private static final int CHUNK = ServerTransfer.CHUNK_SIZE;
     private static final long TIMEOUT_MS = 20_000;
     private static final int MAX_FAILURES = 3;
+    private static final long MAX_THUMBNAIL_BYTES = 512L * 1024L;
+    private static final long MAX_MEDIA_BYTES = 512L * 1024L * 1024L;
 
     // Priorytety (mniejszy = ważniejszy)
     private static final int P_VISIBLE = 0, P_INVENTORY = 1, P_NEARBY = 2, P_THUMBNAIL = 3, P_REST = 4;
@@ -196,12 +199,14 @@ public final class DownloadManager {
             boolean inFront = d.normalize().dot(look) > 0.2 || d.length() < 8;
             want(wanted, id, inRange && inFront ? P_VISIBLE : P_NEARBY);
         }
-        for (ItemStack stack : player.getInventory().items) {
-            if (stack.getItem() instanceof MediaItem) {
-                String id = MediaItem.getConfig(stack).mediaId;
-                if (!id.isEmpty()) {
-                    PROTECTED.add(id);
-                    want(wanted, id, P_INVENTORY);
+        for (List<ItemStack> stacks : List.of(player.getInventory().items, player.getInventory().offhand)) {
+            for (ItemStack stack : stacks) {
+                if (stack.getItem() instanceof MediaItem) {
+                    String id = MediaItem.getConfig(stack).mediaId;
+                    if (!id.isEmpty()) {
+                        PROTECTED.add(id);
+                        want(wanted, id, P_INVENTORY);
+                    }
                 }
             }
         }
@@ -237,8 +242,14 @@ public final class DownloadManager {
                 Path part = ClientCache.partFor(id, thumb);
                 try {
                     if (Files.isRegularFile(part)) {
-                        j.received = Files.size(part);
-                        j.requestedUpTo = j.received;
+                        long partSize = Files.size(part);
+                        long maxAllowed = thumb ? MAX_THUMBNAIL_BYTES : Math.min(entry.size(), MAX_MEDIA_BYTES);
+                        if (partSize > maxAllowed || maxAllowed <= 0) {
+                            MediaFiles.deleteQuietly(part);
+                        } else {
+                            j.received = partSize;
+                            j.requestedUpTo = j.received;
+                        }
                     }
                 } catch (IOException ignored) {
                 }
@@ -266,13 +277,18 @@ public final class DownloadManager {
     // ------------------------------------------------------------------ odbiór
 
     public static void onChunk(FileChunkPacket p) {
+        if (!MediaFiles.isValidId(p.id())) return;
         Job j = JOBS.get(key(p.id(), p.thumbnail()));
         if (j == null) return;
         j.inFlight = Math.max(0, j.inFlight - 1);
         j.lastActivity = System.currentTimeMillis();
-        if (p.total() < 0) {
+        Path part = ClientCache.partFor(p.id(), p.thumbnail());
+        long maxAllowed = j.thumbnail ? MAX_THUMBNAIL_BYTES : Math.min(j.entry.size(), MAX_MEDIA_BYTES);
+        boolean invalidTotal = p.total() <= 0 || p.total() > maxAllowed || (!j.thumbnail && p.total() != j.entry.size());
+        if (p.total() < 0 || invalidTotal) {
             JOBS.remove(j.key());
             FAILURES.put(j.key(), MAX_FAILURES);
+            MediaFiles.deleteQuietly(part);
             return;
         }
         if (j.total < 0) {
@@ -283,8 +299,15 @@ public final class DownloadManager {
             if (p.offset() > j.received) j.requestedUpTo = j.received; // luka – poproś ponownie
             return;
         }
-        Path part = ClientCache.partFor(p.id(), p.thumbnail());
+        if (j.received + p.data().length > j.total) {
+            JOBS.remove(j.key());
+            FAILURES.merge(j.key(), 1, Integer::sum);
+            MediaFiles.deleteQuietly(part);
+            return;
+        }
         try {
+            // Katalog sprawdzany raz na plik (na wypadek ręcznego usunięcia folderu cache w trakcie gry).
+            if (j.received == 0) Files.createDirectories(part.getParent());
             Files.write(part, p.data(), StandardOpenOption.CREATE, StandardOpenOption.APPEND);
         } catch (IOException e) {
             onDiskError(e);
@@ -299,36 +322,51 @@ public final class DownloadManager {
     private static void finish(Job j, Path part) {
         j.finishing = true;
         String id = j.entry.id();
+        Set<String> protectedSnapshot = Set.copyOf(PROTECTED);
         CompletableFuture.supplyAsync(() -> {
             try {
                 if (j.thumbnail) {
-                    Files.move(part, ClientCache.thumbnailFor(id), StandardCopyOption.REPLACE_EXISTING);
+                    byte[] header = new byte[8];
+                    try (InputStream in = Files.newInputStream(part)) {
+                        int got = in.readNBytes(header, 0, header.length);
+                        if (got < 8 || MediaFormat.detect(header) != MediaFormat.PNG) {
+                            MediaFiles.deleteQuietly(part);
+                            return false;
+                        }
+                    }
+                    Path target = ClientCache.thumbnailFor(id);
+                    Files.createDirectories(target.getParent());
+                    MediaFiles.prepareReplace(target);
+                    Files.move(part, target, StandardCopyOption.REPLACE_EXISTING);
                     return true;
                 }
                 if (!sha256(part).equals(id)) {
-                    Files.deleteIfExists(part); // uszkodzony – pobierzemy ponownie
+                    MediaFiles.deleteQuietly(part); // uszkodzony – pobierzemy ponownie
                     return false;
                 }
                 Path target = ClientCache.fileFor(id, j.entry.format());
+                Files.createDirectories(target.getParent());
                 MediaFiles.prepareReplace(target);
                 Files.move(part, target, StandardCopyOption.REPLACE_EXISTING);
                 return true;
             } catch (IOException e) {
+                MediaFiles.deleteQuietly(part);
                 return false;
             }
         }).thenAcceptAsync(ok -> {
             JOBS.remove(j.key());
             sessionDoneFiles++;
+            if (ok) ClientCache.invalidatePresence(); // nowy plik na dysku
             if (ok && ClientCatalog.get(id) == null) { // w międzyczasie usunięty z biblioteki
                 ClientCache.forgetForCurrentServer(java.util.List.of(id));
                 return;
             }
             if (ok) {
-                if (!j.thumbnail) ClientCache.registerDownloaded(j.entry, PROTECTED);
+                if (!j.thumbnail) ClientCache.registerDownloaded(j.entry, protectedSnapshot);
                 MediaTextureManager.invalidate(id, j.thumbnail);
             } else {
                 FAILURES.merge(j.key(), 1, Integer::sum);
-                MediaDisplay.LOGGER.warn("Plik {} nie przeszedl weryfikacji SHA-256 – ponowne pobranie", id);
+                MediaDisplay.LOGGER.warn("Plik {} nie przeszedl weryfikacji – ponowne pobranie", id);
             }
         }, Minecraft.getInstance());
     }
@@ -388,6 +426,7 @@ public final class DownloadManager {
         lastPos = null;
         sessionTotalBytes = sessionDoneBytes = 0;
         sessionTotalFiles = sessionDoneFiles = 0;
+        ClientCache.invalidatePresence();
         ClientCache.save();
     }
 
