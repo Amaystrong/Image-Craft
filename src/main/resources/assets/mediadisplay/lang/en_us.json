@@ -254,5 +254,11 @@
   "gui.mediadisplay.look.pal_clear": "Clear",
   "gui.mediadisplay.look.pal_default": "Empty palette: full rainbow. Add colors from Color 1 and 2 (Frame tab); click a swatch to remove it.",
   "gui.mediadisplay.look.pal_custom": "The rainbow runs through the palette colors. Click a swatch to remove it.",
-  "gui.mediadisplay.look.anim_local": "Each player animates the frame locally – phases are not synchronized."
+  "gui.mediadisplay.look.anim_local": "Each player animates the frame locally – phases are not synchronized.",
+  "gui.mediadisplay.sides_state_one": "Sides: one",
+  "gui.mediadisplay.sides_state_two": "Sides: two",
+  "gui.mediadisplay.sides_state_mirror": "Sides: two, mirror",
+  "gui.mediadisplay.sides_tip": "Click to cycle: one side → two sides (readable back – text reads normally from both sides) → two sides with a mirrored back (a true reflection of the front, as through glass – better for some photos).",
+  "gui.mediadisplay.range_short": "Range",
+  "gui.mediadisplay.range_tip": "Render range: how far away players see the image. Edit range is fixed: %s blocks."
 }

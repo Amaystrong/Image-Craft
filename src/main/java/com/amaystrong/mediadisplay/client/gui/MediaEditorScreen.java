@@ -396,34 +396,33 @@ public class MediaEditorScreen extends Screen {
         header(x, y, "gui.mediadisplay.anchor");
         y += HEADER_STEP;
         addRenderableWidget(new AnchorSelector(x, y, () -> working.anchor, this::pickAnchor));
-        y += AnchorSelector.SIZE + 8;
-
-        // Dawna zakładka Widoczność – pod spodem, lista przewija się kółkiem myszy.
-        int half = (panelW - 4) / 2;
-        header(x, y, "gui.mediadisplay.sides");
-        y += HEADER_STEP;
-        addRenderableWidget(new FlatButton(x, y, half, 12, () -> Component.translatable("gui.mediadisplay.sides_one"),
-                () -> change(() -> working.doubleSided = false), () -> !working.doubleSided));
-        addRenderableWidget(new FlatButton(x + half + 4, y, half, 12, () -> Component.translatable("gui.mediadisplay.sides_two"),
-                () -> change(() -> working.doubleSided = true), () -> working.doubleSided));
-        y += 18;
-        header(x, y, "gui.mediadisplay.back_side");
-        y += HEADER_STEP;
-        backReadable = addRenderableWidget(new FlatButton(x, y, half, 12, () -> Component.translatable("gui.mediadisplay.back_readable"),
-                () -> change(() -> working.mirrorBack = false), () -> working.doubleSided && !working.mirrorBack));
-        backMirrored = addRenderableWidget(new FlatButton(x + half + 4, y, half, 12, () -> Component.translatable("gui.mediadisplay.back_mirror"),
-                () -> change(() -> working.mirrorBack = true), () -> working.doubleSided && working.mirrorBack));
-        y += 16;
-        y = info(x, y, panelW, () -> Component.translatable("gui.mediadisplay.sides_info"), C_MUTED) + 6;
-
-        header(x, y, "gui.mediadisplay.range");
-        y += HEADER_STEP;
-        field(x, y, panelW, "", C_TEXT, 0, null, () -> working.renderRange, v -> working.renderRange = (int) Math.round(v),
+        // Obok punktu zakotwiczenia: strony obrazu (jeden przełącznik) i zasięg; opisy w podpowiedziach.
+        int rx = x + AnchorSelector.SIZE + 10, rw = panelW - AnchorSelector.SIZE - 10;
+        FlatButton sides = addRenderableWidget(new FlatButton(rx, y, rw, 12, this::sidesLabel, () -> change(this::cycleSides)));
+        sides.setTooltip(Tooltip.create(Component.translatable("gui.mediadisplay.sides_tip")));
+        Component rangeLabel = Component.translatable("gui.mediadisplay.range_short");
+        DragNumberField range = field(rx, y + 17, rw, rangeLabel.getString(), C_TEXT, font.width(rangeLabel) + 4, null,
+                () -> working.renderRange, v -> working.renderRange = (int) Math.round(v),
                 0.5, 1, 1, MediaDisplayConfig.maxRenderRange(), () -> MediaConfig.DEFAULT_RENDER_RANGE, false, "%.0f", " bl.");
-        y += ROW_STEP + 6;
-        header(x, y, "gui.mediadisplay.edit_range");
-        y += HEADER_STEP;
-        info(x, y, panelW, () -> Component.translatable("gui.mediadisplay.edit_range_info", (int) MediaDisplay.EDIT_RANGE), C_MUTED);
+        range.setTooltip(Tooltip.create(Component.translatable("gui.mediadisplay.range_tip", (int) MediaDisplay.EDIT_RANGE)));
+    }
+
+    /** Jedna strona → dwie (tył czytelny) → dwie (tył lustrzany) → jedna. */
+    private void cycleSides() {
+        if (!working.doubleSided) {
+            working.doubleSided = true;
+            working.mirrorBack = false;
+        } else if (!working.mirrorBack) {
+            working.mirrorBack = true;
+        } else {
+            working.doubleSided = false;
+            working.mirrorBack = false;
+        }
+    }
+
+    private Component sidesLabel() {
+        if (!working.doubleSided) return Component.translatable("gui.mediadisplay.sides_state_one");
+        return Component.translatable(working.mirrorBack ? "gui.mediadisplay.sides_state_mirror" : "gui.mediadisplay.sides_state_two");
     }
 
     private static final int[] PALETTE = {

@@ -181,6 +181,10 @@ public class DragNumberField extends AbstractWidget {
     private void endDrag(boolean commit) {
         if (!dragging) return;
         dragging = false;
+        // Kursor wraca widoczny w miejscu, w którym zaczęło się przeciąganie.
+        long window = Minecraft.getInstance().getWindow().getWindow();
+        GLFW.glfwSetCursorPos(window, anchorX, anchorY);
+        GLFW.glfwSetInputMode(window, GLFW.GLFW_CURSOR, GLFW.GLFW_CURSOR_NORMAL);
         if (commit) {
             listener.commit(this);
         } else {
@@ -239,6 +243,8 @@ public class DragNumberField extends AbstractWidget {
         lastSnap = false;
         dragStartValue = value();
         dragging = true;
+        // W trakcie przeciągania kursor jest ukryty: odstawianie go na miejsce co klatkę nie jest widoczne jako drżenie.
+        GLFW.glfwSetInputMode(window, GLFW.GLFW_CURSOR, GLFW.GLFW_CURSOR_HIDDEN);
         listener.begin(this);
         return true;
     }

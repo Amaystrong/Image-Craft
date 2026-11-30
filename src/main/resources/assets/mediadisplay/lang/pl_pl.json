@@ -254,5 +254,11 @@
   "gui.mediadisplay.look.pal_clear": "Wyczyść",
   "gui.mediadisplay.look.pal_default": "Pusta paleta: pełna tęcza. Kolory dodasz z Koloru 1 i 2 (zakładka Ramka); kliknięcie próbki ją usuwa.",
   "gui.mediadisplay.look.pal_custom": "Tęcza przechodzi przez kolory palety. Kliknięcie próbki ją usuwa.",
-  "gui.mediadisplay.look.anim_local": "Animację ramki każdy gracz liczy u siebie – fazy nie są synchronizowane."
+  "gui.mediadisplay.look.anim_local": "Animację ramki każdy gracz liczy u siebie – fazy nie są synchronizowane.",
+  "gui.mediadisplay.sides_state_one": "Strony: jedna",
+  "gui.mediadisplay.sides_state_two": "Strony: dwie",
+  "gui.mediadisplay.sides_state_mirror": "Strony: dwie, lustro",
+  "gui.mediadisplay.sides_tip": "Kliknij, aby przełączyć: jedna strona → dwie strony (tył czytelny – tekst czyta się normalnie z obu stron) → dwie strony z lustrzanym tyłem (odbicie przodu jak przez szybę, lepsze dla niektórych zdjęć).",
+  "gui.mediadisplay.range_short": "Zasięg",
+  "gui.mediadisplay.range_tip": "Zasięg renderowania: z jakiej odległości gracze widzą obraz. Zasięg edycji jest stały: %s bloków."
 }

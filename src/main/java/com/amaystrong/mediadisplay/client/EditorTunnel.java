@@ -27,12 +27,16 @@ import java.util.Set;
  */
 public final class EditorTunnel {
     /** Najwięcej chowanych bloków naraz. */
-    private static final int MAX_BLOCKS = 4096;
+    private static final int MAX_BLOCKS = 16384;
     /** Punkty na obrazie, z których biegną promienie do kamery (siatka N×N + narożniki). */
     private static final int GRID = 5;
     private static final double STEP = 0.2;
     /** Bloki tak blisko oka kamery, że przecina je bliska płaszczyzna. */
-    private static final double EYE_RADIUS = 0.45;
+    private static final double EYE_RADIUS = 1.5;
+    /** Ile pozycji najwyżej sprawdzać w stożku widoku (ochrona przed bardzo dalekim oddaleniem). */
+    private static final int MAX_CONE_VOLUME = 400_000;
+    /** Zapas wokół obrazu w stożku: stała w blokach i ułamek rozmiaru obrazu. */
+    private static final double CONE_MARGIN = 2.0, CONE_MARGIN_REL = 0.5;
     private static final int UPDATE_FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
 
     /** Schowane bloki i ich stan sprzed schowania. */
@@ -70,9 +74,10 @@ public final class EditorTunnel {
                 if (wanted.size() >= MAX_BLOCKS) break;
             }
         }
-        // Bloki przecinane przez bliską płaszczyznę kamery (kamera w ścianie).
+        cone(level, eye, corners, wanted);
+        // Bloki przy oku kamery (kamera w ścianie, bliska płaszczyzna).
         BlockPos eyeBlock = BlockPos.containing(eye);
-        for (BlockPos p : BlockPos.betweenClosed(eyeBlock.offset(-1, -1, -1), eyeBlock.offset(1, 1, 1))) {
+        for (BlockPos p : BlockPos.betweenClosed(eyeBlock.offset(-2, -2, -2), eyeBlock.offset(2, 2, 2))) {
             if (new AABB(p).distanceToSqr(eye) <= EYE_RADIUS * EYE_RADIUS) wanted.add(p.immutable());
         }
         wanted.remove(mountPos);
@@ -97,6 +102,51 @@ public final class EditorTunnel {
             level.setBlock(p, Blocks.AIR.defaultBlockState(), UPDATE_FLAGS);
         }
         hiddenIn = level;
+    }
+
+    /**
+     * Szeroki tunel: wszystkie bloki w ostrosłupie od kamery do obrazu powiększonego o zapas (z każdej strony
+     * {@link #CONE_MARGIN} bloku + {@link #CONE_MARGIN_REL} rozmiaru obrazu), przed płaszczyzną obrazu. Warstwa bloków
+     * tuż przy płaszczyźnie obrazu (ściana, podłoga, na której wisi) zostaje.
+     */
+    private static void cone(ClientLevel level, Vec3 eye, Vector3f[] corners, Set<BlockPos> out) {
+        Vec3 a = new Vec3(corners[0].x, corners[0].y, corners[0].z);
+        Vec3 ex = new Vec3(corners[1].x, corners[1].y, corners[1].z).subtract(a);
+        Vec3 ey = new Vec3(corners[3].x, corners[3].y, corners[3].z).subtract(a);
+        double lx = ex.length(), ly = ey.length();
+        if (lx < 1e-4 || ly < 1e-4) return;
+        Vec3 n = ex.cross(ey).normalize();
+        double eyeH = eye.subtract(a).dot(n);
+        if (eyeH < 0) {
+            n = n.scale(-1);
+            eyeH = -eyeH;
+        }
+        if (eyeH < 0.6) return;
+        double mu = (CONE_MARGIN + CONE_MARGIN_REL * lx) / lx, mv = (CONE_MARGIN + CONE_MARGIN_REL * ly) / ly;
+        double minX = eye.x, minY = eye.y, minZ = eye.z, maxX = eye.x, maxY = eye.y, maxZ = eye.z;
+        for (int i = 0; i < 4; i++) {
+            double u = (i == 1 || i == 2) ? 1 + mu : -mu, v = (i >= 2) ? 1 + mv : -mv;
+            Vec3 c = a.add(ex.scale(u)).add(ey.scale(v));
+            minX = Math.min(minX, c.x); minY = Math.min(minY, c.y); minZ = Math.min(minZ, c.z);
+            maxX = Math.max(maxX, c.x); maxY = Math.max(maxY, c.y); maxZ = Math.max(maxZ, c.z);
+        }
+        BlockPos lo = BlockPos.containing(minX, minY, minZ), hi = BlockPos.containing(maxX, maxY, maxZ);
+        long volume = (long) (hi.getX() - lo.getX() + 1) * (hi.getY() - lo.getY() + 1) * (hi.getZ() - lo.getZ() + 1);
+        if (volume > MAX_CONE_VOLUME) return;
+        double ex2 = lx * lx, ey2 = ly * ly;
+        for (BlockPos p : BlockPos.betweenClosed(lo, hi)) {
+            if (out.size() >= MAX_BLOCKS) return;
+            Vec3 q = Vec3.atCenterOf(p);
+            double h = q.subtract(a).dot(n);
+            if (h < 0.6 || h >= eyeH) continue; // za płaszczyzną obrazu, warstwa przy niej albo za kamerą
+            double k = eyeH / (eyeH - h); // przedłużenie promienia od oka przez środek bloku do płaszczyzny
+            Vec3 hit = eye.add(q.subtract(eye).scale(k)).subtract(a);
+            double u = hit.dot(ex) / ex2, v = hit.dot(ey) / ey2;
+            if (u < -mu || u > 1 + mu || v < -mv || v > 1 + mv) continue;
+            BlockState st = HIDDEN.getOrDefault(p, null);
+            if (st == null) st = level.getBlockState(p);
+            if (!st.isAir()) out.add(p.immutable());
+        }
     }
 
     /** Bloki zasłaniające odcinek od punktu na obrazie do kamery. */
