@@ -140,7 +140,6 @@ public final class FrameRenderer {
         float da = gap, db = gap + t;
 
         Shade solid1 = (i, seg, f) -> c1;
-        float glow = c.frameGlow;
         anim = c.frameAnim == MediaConfig.ANIM_NONE ? null : new Animator(c, p);
         switch (c.frameStyle) {
             case MediaConfig.FRAME_DOUBLE -> {
@@ -154,7 +153,6 @@ public final class FrameRenderer {
                 band(vc, m, p, da, da + t * 0.3f, 0f, 0.3f, (i, seg, f) -> withAlpha(c1, 0.45f + 0.55f * f / 0.3f), alpha, front, back, backAlpha, depth, null);
                 band(vc, m, p, da + t * 0.3f, da + t * 0.7f, 0.3f, 0.7f, (i, seg, f) -> core, alpha, front, back, backAlpha, depth, null);
                 band(vc, m, p, da + t * 0.7f, db, 0.7f, 1f, (i, seg, f) -> withAlpha(c1, 1f - 0.55f * (f - 0.7f) / 0.3f), alpha, front, back, backAlpha, depth, null);
-                glow = Math.max(glow, 0.45f);
             }
             case MediaConfig.FRAME_DASHED -> {
                 float dash = Math.max(t * 2.5f, 0.04f);
@@ -191,13 +189,35 @@ public final class FrameRenderer {
             default -> band(vc, m, p, da, db, 0f, 1f, solid1, alpha, front, back, backAlpha, depth, null);
         }
 
-        if (glow > 0f) {
-            float gw = (t + 0.04f) * (0.4f + 2.2f * glow);
-            int gc = c.frameStyle == MediaConfig.FRAME_GRADIENT ? mix(c1, c2, 0.5f) : c1;
-            float a0 = (0.25f + 0.5f * glow) * (anim == null ? 1f : anim.glowMul());
-            int ga = Math.round(alpha * a0), gba = Math.round(backAlpha * a0);
-            glowBand(vc, m, p, db, db + gw, gc, ga, gba, front, back, depth);
-        }
+        anim = null;
+    }
+
+    /** Siła poświaty (Neon ma ją zawsze). */
+    private static float glowOf(MediaConfig c) {
+        return c.frameStyle == MediaConfig.FRAME_NEON ? Math.max(c.frameGlow, 0.45f) : c.frameGlow;
+    }
+
+    public static boolean hasGlow(MediaConfig c) {
+        return c.frameOn && glowOf(c) > 0f;
+    }
+
+    /** Poświata wokół ramki – osobno, w typie renderowania bez zapisu głębi, rysowana po obrazie i ramce. */
+    public static void drawGlow(VertexConsumer vc, Matrix4f m, MediaConfig c, float x0, float y0, float x1, float y1,
+                                int alpha, boolean front, boolean back, int backAlpha, float depth) {
+        float glow = glowOf(c);
+        if (glow <= 0f) return;
+        float t = c.frameThickness;
+        float w = x1 - x0, h = y1 - y0;
+        float r = radius(c, w, h);
+        float step = Math.min(t * 0.25f, (2f * (w + h)) / 96f);
+        Path p = outline(x0, y0, x1, y1, r, Math.max(step, 0.002f));
+        anim = c.frameAnim == MediaConfig.ANIM_NONE ? null : new Animator(c, p);
+        float db = c.frameGap + t;
+        float gw = (t + 0.04f) * (0.4f + 2.2f * glow);
+        int gc = c.frameStyle == MediaConfig.FRAME_GRADIENT ? mix(c.frameColor1, c.frameColor2, 0.5f) : c.frameColor1;
+        float a0 = (0.25f + 0.5f * glow) * (anim == null ? 1f : anim.glowMul());
+        int ga = Math.round(alpha * a0), gba = Math.round(backAlpha * a0);
+        glowBand(vc, m, p, db, db + gw, gc, ga, gba, front, back, depth);
         anim = null;
     }
 

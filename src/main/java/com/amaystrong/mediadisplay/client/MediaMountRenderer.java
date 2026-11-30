@@ -42,7 +42,13 @@ public class MediaMountRenderer implements BlockEntityRenderer<MediaMountBlockEn
     @Override
     public void render(MediaMountBlockEntity be, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
         // Edytowany obraz u edytującego: tył też widać (półprzezroczysty), więc obraz nie „znika” przy przesuwaniu.
-        drawImage(pose, buffers, be.getConfig(), 1f, be.getBlockPos().equals(MountTracker.editing()));
+        boolean editing = be.getBlockPos().equals(MountTracker.editing());
+        MediaConfig c = be.getConfig();
+        if (TranslucentQueue.needed(c, editing)) {
+            TranslucentQueue.add(pose, c, editing); // rysowany później, posortowany z innymi przezroczystymi
+            return;
+        }
+        drawImage(pose, buffers, c, 1f, editing);
     }
 
     /**
@@ -173,6 +179,11 @@ public class MediaMountRenderer implements BlockEntityRenderer<MediaMountBlockEn
             VertexConsumer fv = buffers.getBuffer(RenderType.text(FrameRenderer.WHITE));
             FrameRenderer.draw(fv, m, c, x0, y0, x1, y1, frameAlpha, showFront, showBack,
                     Math.max(1, Math.round(frameAlpha * backMul)), depth);
+            if (FrameRenderer.hasGlow(c)) { // poświata na końcu i bez zapisu głębi
+                VertexConsumer gv = buffers.getBuffer(MediaRenderTypes.glow(FrameRenderer.WHITE));
+                FrameRenderer.drawGlow(gv, m, c, x0, y0, x1, y1, frameAlpha, showFront, showBack,
+                        Math.max(1, Math.round(frameAlpha * backMul)), depth);
+            }
         }
     }
 

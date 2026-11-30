@@ -152,7 +152,12 @@ public final class ClientForgeEvents {
             EditorCamera.applyProjection(event.getProjectionMatrix()); // środek okienka podglądu, widok przez zasłaniające bloki
             return;
         }
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) {
+            TranslucentQueue.flush(); // przezroczyste obrazy po wszystkich blokach z danymi, od najdalszego
+            return;
+        }
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
+        TranslucentQueue.clear(); // gdyby etap po blokach z danymi nie wystąpił – nic nie zalega
         if (EditorCamera.capturing()) return; // zdjęcie tła edytora – sam świat, bez obrysów i osi
         MountOutlineRenderer.render(event.getPoseStack(), event.getCamera(), event.getPartialTick());
         PlacementPreview.render(event.getPoseStack(), event.getCamera(), event.getPartialTick());
