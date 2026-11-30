@@ -45,7 +45,7 @@ public class MediaMountRenderer implements BlockEntityRenderer<MediaMountBlockEn
         boolean editing = be.getBlockPos().equals(MountTracker.editing());
         MediaConfig c = be.getConfig();
         if (TranslucentQueue.needed(c, editing)) {
-            TranslucentQueue.add(pose, c, editing); // rysowany później, posortowany z innymi przezroczystymi
+            TranslucentQueue.add(pose, c, editing, editing && EditorCamera.active()); // rysowany później, posortowany z innymi przezroczystymi
             return;
         }
         drawImage(pose, buffers, c, 1f, editing);

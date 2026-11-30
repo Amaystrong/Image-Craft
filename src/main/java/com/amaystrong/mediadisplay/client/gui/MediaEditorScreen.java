@@ -98,6 +98,10 @@ public class MediaEditorScreen extends Screen {
     private static int appearanceSub;
     /** Który kolor ramki edytuje próbnik (1 albo 2). */
     private static int colorTarget = 1;
+    /** Czy próbnik koloru jest rozwinięty (po kliknięciu Koloru 1 albo 2). */
+    private static boolean colorOpen;
+    @Nullable
+    private ColorPicker picker;
     /** Ostatnie HSV edytowanego koloru – odcień nie ginie przy szarościach. */
     private int hsvRgb = -1;
     private final float[] hsv = new float[3];
@@ -220,6 +224,8 @@ public class MediaEditorScreen extends Screen {
         backReadable = null;
         backMirrored = null;
         menu = null;
+        if (picker != null) picker.finish();
+        picker = null;
 
         winW = Math.min(width - 12, WIN_W);
         winH = Math.min(height - 10, WIN_H);
@@ -428,9 +434,6 @@ public class MediaEditorScreen extends Screen {
         return !working.doubleSided ? 0 : working.mirrorBack ? 2 : 1;
     }
 
-    private static final int[] PALETTE = {
-            0xE8E8E8, 0x808080, 0x1A1A1A, 0x795548, 0xA1887F, 0xFFC107, 0xFFEB3B, 0xFB8C00,
-            0xE53935, 0xEC407A, 0x8E24AA, 0x1A237E, 0x3D7BD9, 0x00ACC1, 0x43A047, 0x8BC34A};
     private static final String[] FRAME_STYLE_KEYS = {"solid", "double", "gradient", "neon", "dashed", "corners", "metallic", "pixel"};
 
     /** Wygląd: podzakładki Ramka i Obraz. */
@@ -499,37 +502,73 @@ public class MediaEditorScreen extends Screen {
                 0.5, 1, 0, 100, () -> 0, false, "%.0f", "%");
         y += ROW_STEP + 4;
 
-        // Kolory: wybór koloru 1/2, paleta i suwaki H/S/B.
+        // Kolory: kliknięcie Koloru 1/2 rozwija pod spodem próbnik (kwadrat jasności i nasycenia + pasek odcienia).
         header(x, y, "gui.mediadisplay.look.colors");
         y += HEADER_STEP;
         int sw = 12;
         int cw = half - sw - 3;
         addRenderableWidget(new FlatButton(x, y, cw, 12, () -> Component.translatable("gui.mediadisplay.look.color1"),
-                () -> colorTarget = 1, () -> colorTarget == 1));
-        addRenderableWidget(new ColorSwatch(x + cw + 3, y, sw, 12, () -> working.frameColor1, () -> colorTarget = 1, () -> colorTarget == 1));
+                () -> toggleColor(1), () -> colorOpen && colorTarget == 1));
+        addRenderableWidget(new ColorSwatch(x + cw + 3, y, sw, 12, () -> working.frameColor1, () -> toggleColor(1),
+                () -> colorOpen && colorTarget == 1));
         int x2 = x + half + 4;
         addRenderableWidget(new FlatButton(x2, y, x + panelW - x2 - sw - 3, 12, () -> Component.translatable("gui.mediadisplay.look.color2"),
-                () -> colorTarget = 2, () -> colorTarget == 2));
-        addRenderableWidget(new ColorSwatch(x + panelW - sw, y, sw, 12, () -> working.frameColor2, () -> colorTarget = 2, () -> colorTarget == 2));
-        y += 16;
-        int per = PALETTE.length / 2;
-        int pw = (panelW - 2 * (per - 1)) / per;
-        for (int i = 0; i < PALETTE.length; i++) {
-            int rgb = PALETTE[i];
-            int px = x + (i % per) * (pw + 2), py = y + (i / per) * 12;
-            addRenderableWidget(new ColorSwatch(px, py, i % per == per - 1 ? x + panelW - px : pw, 10, () -> rgb,
-                    () -> change(() -> setFrameColor(rgb)), () -> frameColor() == rgb));
+                () -> toggleColor(2), () -> colorOpen && colorTarget == 2));
+        addRenderableWidget(new ColorSwatch(x + panelW - sw, y, sw, 12, () -> working.frameColor2, () -> toggleColor(2),
+                () -> colorOpen && colorTarget == 2));
+        y += 17;
+        if (colorOpen) {
+            int ph = Mth.clamp(panelW * 3 / 5, 50, 90);
+            picker = new ColorPicker(x + 1, y + 1, panelW - 2, ph, pickerListener);
+            addRenderableWidget(picker);
+            y += ph + 5;
+            info(x, y, panelW, () -> Component.literal(String.format("#%06X", frameColor() & 0xFFFFFF)), C_MUTED);
         }
-        y += 2 * 12 + 3;
-        field(x, y, panelW, "H", C_TEXT, 12, null, () -> hsv()[0] * 360.0, v -> setHsv(0, (float) (v / 360.0)),
-                0.5, 5, 0, 360, () -> 0, true, "%.0f", "°");
-        y += ROW_STEP;
-        field(x, y, panelW, "S", C_TEXT, 12, null, () -> hsv()[1] * 100.0, v -> setHsv(1, (float) (v / 100.0)),
-                0.5, 5, 0, 100, () -> 0, false, "%.0f", "%");
-        y += ROW_STEP;
-        field(x, y, panelW, "B", C_TEXT, 12, null, () -> hsv()[2] * 100.0, v -> setHsv(2, (float) (v / 100.0)),
-                0.5, 5, 0, 100, () -> 100, false, "%.0f", "%");
     }
+
+    /** Rozwija próbnik dla wskazanego koloru albo zwija go, gdy już był rozwinięty. */
+    private void toggleColor(int target) {
+        releaseFields();
+        if (colorOpen && colorTarget == target) {
+            colorOpen = false;
+        } else {
+            colorOpen = true;
+            colorTarget = target;
+        }
+        rebuildWidgets();
+    }
+
+    private final ColorPicker.Listener pickerListener = new ColorPicker.Listener() {
+        @Override
+        public float[] hsv() {
+            return MediaEditorScreen.this.hsv();
+        }
+
+        @Override
+        public void begin() {
+            releaseFields();
+            beginOp();
+        }
+
+        @Override
+        public void set(float hue, float saturation, float brightness) {
+            float[] h = MediaEditorScreen.this.hsv();
+            h[0] = Mth.clamp(hue, 0f, 0.9999f);
+            h[1] = Mth.clamp(saturation, 0f, 1f);
+            h[2] = Mth.clamp(brightness, 0f, 1f);
+            int rgb = Mth.hsvToRgb(h[0], h[1], h[2]) & 0xFFFFFF;
+            setFrameColor(rgb);
+            hsvRgb = rgb;
+            working.frameOn = true;
+            applyPreview();
+            sendUpdate(false);
+        }
+
+        @Override
+        public void end() {
+            commitOp();
+        }
+    };
 
     private static final String[] ANIM_KEYS = {"none", "pulse", "lights", "alarm", "flow", "cycle", "chase", "wave", "shimmer"};
 
@@ -650,15 +689,6 @@ public class MediaEditorScreen extends Screen {
             hsvRgb = rgb;
         }
         return hsv;
-    }
-
-    private void setHsv(int component, float value) {
-        float[] h = hsv();
-        h[component] = Mth.clamp(value, 0f, component == 0 ? 0.9999f : 1f);
-        int rgb = Mth.hsvToRgb(h[0], h[1], h[2]) & 0xFFFFFF;
-        setFrameColor(rgb);
-        hsvRgb = rgb;
-        working.frameOn = true;
     }
 
     private boolean isGif() {
@@ -1006,7 +1036,7 @@ public class MediaEditorScreen extends Screen {
         for (DragNumberField f : fields) {
             if (f.isDragging()) return true;
         }
-        return false;
+        return picker != null && picker.isPicking();
     }
 
     /** Lokalny podgląd w świecie – płynnie, niezależnie od autozapisu na serwerze. */
@@ -1331,6 +1361,7 @@ public class MediaEditorScreen extends Screen {
         for (DragNumberField f : new ArrayList<>(fields)) {
             if (f.isDragging()) handled |= f.mouseReleased(mouseX, mouseY, button);
         }
+        if (picker != null) handled |= picker.finish(); // puszczony poza próbnikiem
         boolean handledBySuper = super.mouseReleased(mouseX, mouseY, button);
         return handled || handledBySuper;
     }
