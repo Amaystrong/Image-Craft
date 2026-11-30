@@ -32,6 +32,9 @@ public final class EditorTunnel {
     private static final double EYE_RADIUS = 0.6;
     /** Ile pozycji najwyżej sprawdzać (ochrona przed bardzo dalekim oddaleniem). */
     private static final int MAX_VOLUME = 400_000;
+    /** Pół boku sprawdzanego sześcianu – odrobinę mniej niż 0,5, żeby bloki stykające się z bryłą tylko krawędzią (np. ziemia
+     * na wysokości dolnej krawędzi obrazu) nie znikały. */
+    private static final double HALF = 0.47;
     private static final int UPDATE_FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
 
     /** Schowane bloki i ich stan sprzed schowania. */
@@ -139,7 +142,7 @@ public final class EditorTunnel {
             for (int i = 0; i < 5 && inside; i++) {
                 Vec3 nn = pn[i];
                 // Najdalszy w stronę normalnej wierzchołek sześcianu – jeśli i on jest na zewnątrz, cały jest na zewnątrz.
-                double reach = 0.5 * (Math.abs(nn.x) + Math.abs(nn.y) + Math.abs(nn.z));
+                double reach = HALF * (Math.abs(nn.x) + Math.abs(nn.y) + Math.abs(nn.z));
                 inside = nn.x * cx + nn.y * cy + nn.z * cz + reach > pd[i];
             }
             if (!inside) continue;
