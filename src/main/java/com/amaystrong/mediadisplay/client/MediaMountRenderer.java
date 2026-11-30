@@ -3,6 +3,7 @@ package com.amaystrong.mediadisplay.client;
 import com.amaystrong.mediadisplay.MediaDisplay;
 import com.amaystrong.mediadisplay.block.MediaMountBlockEntity;
 import com.amaystrong.mediadisplay.block.MountTracker;
+import com.amaystrong.mediadisplay.client.texture.ExtrudeShape;
 import com.amaystrong.mediadisplay.client.texture.MediaTextureManager;
 import com.amaystrong.mediadisplay.data.MediaConfig;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -121,7 +122,9 @@ public class MediaMountRenderer implements BlockEntityRenderer<MediaMountBlockEn
         // Ten sam typ co mapy w ramkach: pełna jasność, przezroczystość i zapis głębi,
         // więc chmury, cząsteczki i inne obiekty za obrazem są przez niego zasłaniane.
         VertexConsumer vc = buffers.getBuffer(RenderType.text(texture));
-        if (viewerInFront) {
+        if (c.scaleZ > 0f) {
+            drawExtruded(vc, m, c, x0, y0, x1, y1, alpha);
+        } else if (viewerInFront) {
             vertex(vc, m, x0, y0, 0f, 1f, alpha);
             vertex(vc, m, x1, y0, 1f, 1f, alpha);
             vertex(vc, m, x1, y1, 1f, 0f, alpha);
@@ -159,8 +162,49 @@ public class MediaMountRenderer implements BlockEntityRenderer<MediaMountBlockEn
         return p.add(face);
     }
 
+    /**
+     * Obraz wytłoczony na grubość {@code scaleZ}: przód odsunięty od ściany o grubość, tył w płaszczyźnie obrazu,
+     * boki wzdłuż obrysu nieprzezroczystych pikseli w kolorach brzegu obrazu. Bryła jest pełna, więc tył widać zawsze
+     * (przy jednej stronie – jako prawdziwe odbicie). Niewidoczne ściany odrzuca bufor głębi i kolejność wierzchołków.
+     */
+    private static void drawExtruded(VertexConsumer vc, Matrix4f m, MediaConfig c, float x0, float y0, float x1, float y1, int alpha) {
+        float d = c.scaleZ;
+        vertex(vc, m, x0, y0, d, 0f, 1f, alpha);
+        vertex(vc, m, x1, y0, d, 1f, 1f, alpha);
+        vertex(vc, m, x1, y1, d, 1f, 0f, alpha);
+        vertex(vc, m, x0, y1, d, 0f, 0f, alpha);
+        float uL = !c.doubleSided || c.mirrorBack ? 0f : 1f, uR = 1f - uL;
+        vertex(vc, m, x0, y1, 0f, uL, 0f, alpha);
+        vertex(vc, m, x1, y1, 0f, uR, 0f, alpha);
+        vertex(vc, m, x1, y0, 0f, uR, 1f, alpha);
+        vertex(vc, m, x0, y0, 0f, uL, 1f, alpha);
+
+        ExtrudeShape shape = c.hasMedia() ? MediaTextureManager.shape(c.mediaId) : ExtrudeShape.RECT;
+        float[] e = shape.edges();
+        float w = x1 - x0, h = y1 - y0;
+        for (int i = 0, n = shape.count(); i < n; i++) {
+            int o = i * 8;
+            float ax = x0 + e[o] * w, ay = y1 - e[o + 1] * h;
+            float bx = x0 + e[o + 2] * w, by = y1 - e[o + 3] * h;
+            float au = e[o + 4], av = e[o + 5], bu = e[o + 6], bv = e[o + 7];
+            // Obie strony ścianki – kierunek na zewnątrz zależy od tego, po której stronie krawędzi leży kształt.
+            vertex(vc, m, ax, ay, 0f, au, av, alpha);
+            vertex(vc, m, bx, by, 0f, bu, bv, alpha);
+            vertex(vc, m, bx, by, d, bu, bv, alpha);
+            vertex(vc, m, ax, ay, d, au, av, alpha);
+            vertex(vc, m, ax, ay, d, au, av, alpha);
+            vertex(vc, m, bx, by, d, bu, bv, alpha);
+            vertex(vc, m, bx, by, 0f, bu, bv, alpha);
+            vertex(vc, m, ax, ay, 0f, au, av, alpha);
+        }
+    }
+
     private static void vertex(VertexConsumer vc, Matrix4f m, float x, float y, float u, float v, int alpha) {
-        vc.vertex(m, x, y, 0f)
+        vertex(vc, m, x, y, 0f, u, v, alpha);
+    }
+
+    private static void vertex(VertexConsumer vc, Matrix4f m, float x, float y, float z, float u, float v, int alpha) {
+        vc.vertex(m, x, y, z)
                 .color(255, 255, 255, alpha)
                 .uv(u, v)
                 .uv2(LightTexture.FULL_BRIGHT)

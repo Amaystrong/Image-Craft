@@ -334,9 +334,21 @@ public class EditorPreview {
         Vector3f anchor = EditorMath.anchorPoint(c);
         Vector3f[] axisTips = AxisOverlay.tips(c, anchor, active);
 
+        // Wytłoczenie (Scale Z): przód obrazu odsunięty wzdłuż normalnej; w schemacie bryła jako prostopadłościan.
+        boolean extruded = c.scaleZ > 0f;
+        Vector3f[] face = corners;
+        if (extruded) {
+            Vector3f ext = EditorMath.rotation(c).transform(new Vector3f(0, 0, c.scaleZ));
+            face = new Vector3f[4];
+            for (int i = 0; i < 4; i++) face[i] = new Vector3f(corners[i]).add(ext);
+            for (int i = 0; i < 4; i++) {
+                line(lines, m, corners[i], corners[(i + 1) % 4], 0x40FFFFFF, 1f, 0.6f);
+                line(lines, m, corners[i], face[i], 0x40FFFFFF, 1f, 0.6f);
+            }
+        }
         // Obrys obrazu (widoczny także przy kryciu 0% i od tyłu przy jednej stronie).
         for (int i = 0; i < 4; i++) {
-            line(lines, m, corners[i], corners[(i + 1) % 4], 0x40FFFFFF, 1f, 0.6f);
+            line(lines, m, face[i], face[(i + 1) % 4], 0x40FFFFFF, 1f, 0.6f);
         }
         point(lines, m, anchor, 0xFF4CAF50, 4f);
 
@@ -344,18 +356,19 @@ public class EditorPreview {
         Vector3f normalTip = new Vector3f(EditorMath.rotation(c).transform(new Vector3f(0, 0, 1))).add(anchor);
         boolean front = transform(m, normalTip).z > transform(m, anchor).z;
         int alpha = Math.round(c.opacity * 255f);
-        if (alpha > 0 && (front || c.doubleSided)) {
+        if (alpha > 0 && (front || c.doubleSided || extruded)) {
             ResourceLocation tex = MediaMountRenderer.textureFor(c);
             VertexConsumer vc = buffers.getBuffer(RenderType.text(tex));
-            Vector4f p00 = transform(m, corners[0]), p10 = transform(m, corners[1]);
-            Vector4f p11 = transform(m, corners[2]), p01 = transform(m, corners[3]);
+            Vector3f[] q = front ? face : corners; // tył bryły leży w płaszczyźnie obrazu
+            Vector4f p00 = transform(m, q[0]), p10 = transform(m, q[1]);
+            Vector4f p11 = transform(m, q[2]), p01 = transform(m, q[3]);
             if (front) {
                 quadVertex(vc, p00, 0f, 1f, alpha);
                 quadVertex(vc, p10, 1f, 1f, alpha);
                 quadVertex(vc, p11, 1f, 0f, alpha);
                 quadVertex(vc, p01, 0f, 0f, alpha);
             } else { // tył czytelny (odwrócone U) albo – z „Tył: lustrzany” – prawdziwe odbicie
-                float uL = c.mirrorBack ? 0f : 1f, uR = 1f - uL;
+                float uL = c.mirrorBack || !c.doubleSided ? 0f : 1f, uR = 1f - uL;
                 quadVertex(vc, p01, uL, 0f, alpha);
                 quadVertex(vc, p11, uR, 0f, alpha);
                 quadVertex(vc, p10, uR, 1f, alpha);
@@ -388,7 +401,7 @@ public class EditorPreview {
         g.drawString(font, size, x + 5, y + h - 11, 0xFFE6EAF0, false);
         Component grid = Component.translatable("gui.mediadisplay.grid");
         g.drawString(font, grid, x + w - font.width(grid) - 5, y + h - 11, showGrid ? 0xFFE6EAF0 : 0xFF5B6576, false);
-        if (!front && !c.doubleSided) {
+        if (!front && !c.doubleSided && !extruded) {
             Component back = Component.translatable("gui.mediadisplay.back_hidden");
             g.drawCenteredString(font, back, x + w / 2, y + 17, 0xFF8E98A6);
         }

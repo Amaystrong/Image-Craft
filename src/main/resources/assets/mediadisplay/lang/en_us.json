@@ -43,7 +43,6 @@
   "gui.mediadisplay.esc": "ESC – exit",
   "gui.mediadisplay.tab.media": "Media",
   "gui.mediadisplay.tab.transform": "Transform",
-  "gui.mediadisplay.tab.visibility": "Visibility",
   "gui.mediadisplay.tab.animation": "Animation",
   "gui.mediadisplay.tab.library": "Library",
   "gui.mediadisplay.hint": "Autosave • Ctrl+Z / Ctrl+Shift+Z • MMB reset • ALT slower • SHIFT faster (rotation snaps to 15°)",

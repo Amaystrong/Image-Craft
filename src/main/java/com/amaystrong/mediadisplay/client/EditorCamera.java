@@ -30,10 +30,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Pose;
-import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
@@ -98,8 +95,6 @@ public final class EditorCamera {
 
     /** Środek okienka podglądu w ekranie (NDC −1..1) – tam przesuwany jest środek perspektywy. */
     private static float lensX, lensY;
-    /** Odległość bliskiej płaszczyzny obcinania w tej klatce (0 – zwykła). */
-    private static float nearClip;
     /** Czy wyłączyliśmy pomijanie zasłoniętych sekcji świata (kamera bywa w środku bloków). */
     private static boolean cullOverride;
     private static boolean savedSmartCull = true;
@@ -153,6 +148,7 @@ public final class EditorCamera {
         LocalPlayer player = mc.player;
         if (editor == null || mc.screen != editor || mc.level == null || player == null
                 || mc.cameraEntity != player || !editor.preview().worldView()) {
+            EditorTunnel.restoreAll(); // koniec podglądu Świat: schowane bloki wracają
             if (cullOverride) { // koniec podglądu: zwykłe pomijanie zasłoniętych sekcji wraca
                 cullOverride = false;
                 mc.levelRenderer.needsUpdate();
@@ -238,7 +234,8 @@ public final class EditorCamera {
         float viewYaw = yaw;
         float viewPitch = pitch;
 
-        nearClip = cutawayDistance(mc, player, eyePos, fwd, center, corners);
+        // Bloki zasłaniające obraz znikają na czas podglądu (tylko u edytującego) – bez cięcia całego świata.
+        EditorTunnel.update(mc.level, eyePos, corners, pos, player.getBoundingBox());
         if (!cullOverride) { // kamera bywa w środku bloków – bez pomijania „zasłoniętych” sekcji świata
             cullOverride = true;
             savedSmartCull = mc.smartCull;
@@ -265,60 +262,16 @@ public final class EditorCamera {
     }
 
     /**
-     * Gdy między obrazem a kamerą są bloki (np. podłoga pod obrazem na suficie albo ściana za kamerą),
-     * bliska płaszczyzna obcinania przesuwa się tuż za ostatnią przeszkodę – wszystko bliżej kamery znika.
-     * Promienie biegną od środka i od narożników obrazu do kamery.
-     *
-     * @return odległość bliskiej płaszczyzny albo 0, gdy nic nie zasłania obrazu
-     */
-    private static float cutawayDistance(Minecraft mc, LocalPlayer player, Vec3 eye, Vector3f fwd, Vector3f center, Vector3f[] corners) {
-        if (mc.level == null) return 0f;
-        double minDepth = Double.MAX_VALUE;
-        for (Vector3f p : corners) minDepth = Math.min(minDepth, depth(p.x, p.y, p.z, eye, fwd));
-        minDepth = Math.min(minDepth, depth(center.x, center.y, center.z, eye, fwd));
-        double hitDepth = -1;
-        for (int i = -1; i < corners.length; i++) {
-            // Narożniki lekko ściągnięte do środka – krawędź obrazu przy ścianie nie zaczyna promienia w bloku.
-            Vector3f p = i < 0 ? new Vector3f(center) : new Vector3f(corners[i]).lerp(center, 0.15f);
-            BlockHitResult hit = mc.level.clip(new ClipContext(new Vec3(p.x, p.y, p.z), eye,
-                    ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, player));
-            if (hit.getType() != HitResult.Type.BLOCK || hit.isInside()) continue;
-            Vec3 h = hit.getLocation();
-            hitDepth = Math.max(hitDepth, depth(h.x, h.y, h.z, eye, fwd));
-        }
-        if (hitDepth < 0) return 0f;
-        double near = Math.min(hitDepth + 0.3, minDepth - 0.05);
-        return near > 0.1 ? (float) near : 0f;
-    }
-
-    private static double depth(double x, double y, double z, Vec3 eye, Vector3f fwd) {
-        return (x - eye.x) * fwd.x + (y - eye.y) * fwd.y + (z - eye.z) * fwd.z;
-    }
-
-    /**
-     * Wywoływane po narysowaniu nieba: przesuwa środek perspektywy na środek okienka podglądu i bliską płaszczyznę
-     * obcinania (gdy obraz jest zasłonięty) w macierzy rzutowania świata (bloki, byty, chmury, osie).
-     * Niebo zostaje bez zmian – jest jednolite w poziomie, a przesunięcie w pionie jest niewielkie.
+     * Wywoływane po narysowaniu nieba: przesuwa środek perspektywy na środek okienka podglądu w macierzy rzutowania
+     * świata (bloki, byty, chmury, osie). Niebo zostaje bez zmian – jest jednolite w poziomie, a przesunięcie
+     * w pionie jest niewielkie.
      */
     public static void applyProjection(Matrix4f projection) {
         if (!active) return;
         if (lensX != 0f || lensY != 0f) {
             projection.set(new Matrix4f().translation(lensX, lensY, 0f).mul(projection));
         }
-        applyNearClip(projection);
         RenderSystem.setProjectionMatrix(new Matrix4f(projection), VertexSorting.DISTANCE_TO_ORIGIN);
-    }
-
-    private static void applyNearClip(Matrix4f projection) {
-        if (nearClip <= 0f) return;
-        float m22 = projection.m22(), m32 = projection.m32();
-        if (Math.abs(m22 - 1f) < 1e-6f || Math.abs(m22 + 1f) < 1e-6f) return;
-        float near = m32 / (m22 - 1f), far = m32 / (m22 + 1f);
-        if (!(far > near) || far <= 0f) return;
-        float n = Math.min(nearClip, far * 0.5f);
-        if (!(n > near)) return;
-        projection.m22((far + n) / (n - far));
-        projection.m32(2f * far * n / (n - far));
     }
 
     /**
@@ -415,7 +368,6 @@ public final class EditorCamera {
         }
         if (!active) return;
         active = false;
-        nearClip = 0f;
         mc.smartCull = savedSmartCull;
         if (mc.cameraEntity == camera) mc.cameraEntity = mc.player;
         if (savedType != null) mc.options.setCameraType(savedType);
@@ -425,6 +377,7 @@ public final class EditorCamera {
     /** Wyjście ze świata – kamera należała do starego poziomu. */
     public static void clear() {
         endFrame();
+        EditorTunnel.forget();
         cullOverride = false;
         camera = null;
         owner = null;

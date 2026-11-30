@@ -43,7 +43,6 @@
   "gui.mediadisplay.esc": "ESC – wyjdź",
   "gui.mediadisplay.tab.media": "Multimedia",
   "gui.mediadisplay.tab.transform": "Transformacja",
-  "gui.mediadisplay.tab.visibility": "Widoczność",
   "gui.mediadisplay.tab.animation": "Animacja",
   "gui.mediadisplay.tab.library": "Biblioteka",
   "gui.mediadisplay.hint": "Autozapis • Ctrl+Z / Ctrl+Shift+Z • MMB reset • ALT wolniej • SHIFT szybciej (obrót co 15°)",

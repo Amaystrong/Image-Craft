@@ -34,6 +34,9 @@ public final class MediaConfig {
 
     public float scaleX = 1f;
     public float scaleY = 1f;
+    /** Wytłoczenie (grubość obrazu w blokach, niezależna od X i Y); 0 – płaski obraz. Rośnie od tyłu w stronę przodu. */
+    public float scaleZ;
+    public static final float MAX_EXTRUDE = 16f;
     public boolean lockAspect = true;
 
     public float offsetX;
@@ -244,6 +247,7 @@ public final class MediaConfig {
         float maxO = (float) MediaDisplayConfig.maxOffset();
         scaleX = clampFinite(scaleX, minS, maxS, 1f);
         scaleY = clampFinite(scaleY, minS, maxS, 1f);
+        scaleZ = clampFinite(scaleZ, 0f, MAX_EXTRUDE, 0f);
         offsetX = clampFinite(offsetX, -maxO, maxO, 0f);
         offsetY = clampFinite(offsetY, -maxO, maxO, 0f);
         offsetZ = clampFinite(offsetZ, -maxO, maxO, 0f);
@@ -293,6 +297,7 @@ public final class MediaConfig {
         t.putString("media", mediaId);
         t.putFloat("sx", scaleX);
         t.putFloat("sy", scaleY);
+        if (scaleZ > 0f) t.putFloat("sz", scaleZ);
         t.putBoolean("lock", lockAspect);
         t.putFloat("ox", offsetX);
         t.putFloat("oy", offsetY);
@@ -332,6 +337,7 @@ public final class MediaConfig {
         mediaId = t.getString("media");
         scaleX = t.contains("sx") ? t.getFloat("sx") : 1f;
         scaleY = t.contains("sy") ? t.getFloat("sy") : 1f;
+        scaleZ = t.getFloat("sz");
         lockAspect = !t.contains("lock") || t.getBoolean("lock");
         offsetX = t.getFloat("ox");
         offsetY = t.getFloat("oy");

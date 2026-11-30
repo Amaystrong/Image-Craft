@@ -45,7 +45,7 @@ public final class EditorMath {
     public enum AxisKind {
         OFFSET_X, OFFSET_Y, OFFSET_Z,
         ROT_X, ROT_Y, ROT_Z,
-        SCALE_X, SCALE_Y;
+        SCALE_X, SCALE_Y, SCALE_Z;
 
         /** Kierunek osi w układzie bazowym (jednostkowy). */
         public Vector3f direction(MediaConfig c) {
@@ -59,6 +59,7 @@ public final class EditorMath {
                         .transform(new Vector3f(0, 0, 1));
                 case SCALE_X -> rotation(c).transform(new Vector3f(1, 0, 0));
                 case SCALE_Y -> rotation(c).transform(new Vector3f(0, 1, 0));
+                case SCALE_Z -> rotation(c).transform(new Vector3f(0, 0, 1));
             };
         }
 
@@ -76,7 +77,7 @@ public final class EditorMath {
             return switch (this) {
                 case OFFSET_X, ROT_X, SCALE_X -> 0;
                 case OFFSET_Y, ROT_Y, SCALE_Y -> 1;
-                case OFFSET_Z, ROT_Z -> 2;
+                case OFFSET_Z, ROT_Z, SCALE_Z -> 2;
             };
         }
 

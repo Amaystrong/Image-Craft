@@ -54,6 +54,8 @@ public final class MediaTextureManager {
         /** Koniec każdej klatki w ms od początku animacji. */
         int[] ends;
         int uploaded;
+        /** Obrys do wytłoczenia (z pierwszej klatki); null dla miniatur. */
+        volatile ExtrudeShape shape;
         final ArrayDeque<NativeImage> pending = new ArrayDeque<>();
         long lastUsed = System.currentTimeMillis();
 
@@ -104,6 +106,13 @@ public final class MediaTextureManager {
         return t != null && t.state == State.READY ? t.location : null;
     }
 
+    /** Obrys kształtu do wytłoczenia; prostokąt, dopóki obraz się nie wczyta. */
+    public static ExtrudeShape shape(String id) {
+        Tex t = FULL.get(id);
+        ExtrudeShape s = t == null || t.state != State.READY ? null : t.shape;
+        return s != null ? s : ExtrudeShape.RECT;
+    }
+
     /** Długość animacji w ms (0 – obraz statyczny albo GIF jeszcze niewczytany). */
     public static int durationMs(String id) {
         Tex t = FULL.get(id);
@@ -132,7 +141,17 @@ public final class MediaTextureManager {
         if (!thumbnail) ClientCache.markUsed(id);
         boolean gif = entry != null && entry.format() == MediaFormat.GIF && entry.frames() > 1;
         long budget = MediaDisplayConfig.gifMemoryBytes();
-        CompletableFuture.supplyAsync(() -> gif ? GifDecoder.decode(file, budget) : GifDecoder.single(GifDecoder.decodeStatic(file, thumbnail)), DECODE)
+        CompletableFuture.supplyAsync(() -> {
+                    GifDecoder.Decoded d = gif ? GifDecoder.decode(file, budget) : GifDecoder.single(GifDecoder.decodeStatic(file, thumbnail));
+                    if (!thumbnail && d != null && !d.frames().isEmpty()) {
+                        try {
+                            tex.shape = ExtrudeShape.of(d.frames().get(0));
+                        } catch (RuntimeException e) {
+                            tex.shape = ExtrudeShape.RECT;
+                        }
+                    }
+                    return d;
+                }, DECODE)
                 .whenCompleteAsync((decoded, err) -> {
                     if (map.get(id) != tex) { // w międzyczasie unieważniona
                         if (decoded != null) decoded.close();

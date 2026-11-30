@@ -31,6 +31,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
@@ -78,7 +80,7 @@ public class MediaEditorScreen extends Screen {
     private static final int HEADER_STEP = 12;
 
     private enum Tab {
-        MEDIA("media"), TRANSFORM("transform"), VISIBILITY("visibility"), ANIMATION("animation"), LIBRARY("library");
+        MEDIA("media"), TRANSFORM("transform"), ANIMATION("animation"), LIBRARY("library");
 
         final Component title;
 
@@ -141,6 +143,10 @@ public class MediaEditorScreen extends Screen {
 
     private int winX, winY, winW, winH;
     private int panelX, panelY, panelW, panelH;
+    /** Przewijanie panelu ustawień (zakładki dłuższe niż panel). */
+    private int panelScroll, panelContentH;
+    private final List<AbstractWidget> scrollWidgets = new ArrayList<>();
+    private final List<Integer> scrollBaseY = new ArrayList<>();
 
     private MediaEditorScreen(BlockPos pos, MediaConfig config) {
         super(Component.translatable("gui.mediadisplay.title"));
@@ -237,12 +243,53 @@ public class MediaEditorScreen extends Screen {
         panelW = winX + winW - 6 - panelX;
         panelH = bodyH;
 
+        int before = children().size();
         switch (tab) {
             case MEDIA -> initMedia();
             case TRANSFORM -> initTransform();
-            case VISIBILITY -> initVisibility();
             case ANIMATION -> initAnimation();
             case LIBRARY -> initLibrary();
+        }
+        setupScroll(before);
+    }
+
+    /** Zakładki Transformacja i Animacja przewijają się kółkiem myszy, gdy nie mieszczą się w panelu. */
+    private void setupScroll(int firstChild) {
+        scrollWidgets.clear();
+        scrollBaseY.clear();
+        panelContentH = 0;
+        if (tab != Tab.TRANSFORM && tab != Tab.ANIMATION) {
+            panelScroll = 0;
+            return;
+        }
+        int bottom = panelY;
+        List<? extends GuiEventListener> kids = children();
+        for (int i = firstChild; i < kids.size(); i++) {
+            if (kids.get(i) instanceof AbstractWidget w) {
+                scrollWidgets.add(w);
+                scrollBaseY.add(w.getY());
+                bottom = Math.max(bottom, w.getY() + w.getHeight());
+            }
+        }
+        for (UiText t : texts) {
+            int lines = t.w() <= 0 ? 1 : Math.max(1, font.split(t.text().get(), t.w()).size());
+            bottom = Math.max(bottom, t.y() + lines * 10);
+        }
+        panelContentH = bottom - panelY + 2;
+        applyScroll();
+    }
+
+    private int maxScroll() {
+        return Math.max(0, panelContentH - panelH);
+    }
+
+    private void applyScroll() {
+        panelScroll = Mth.clamp(panelScroll, 0, maxScroll());
+        for (int i = 0; i < scrollWidgets.size(); i++) {
+            AbstractWidget w = scrollWidgets.get(i);
+            int y = scrollBaseY.get(i) - panelScroll;
+            w.setY(y);
+            w.visible = y >= panelY - 3 && y + w.getHeight() <= panelY + panelH;
         }
     }
 
@@ -251,6 +298,7 @@ public class MediaEditorScreen extends Screen {
         releaseFields();
         tab = t;
         lastTab = t;
+        panelScroll = 0;
         rebuildWidgets();
     }
 
@@ -278,7 +326,7 @@ public class MediaEditorScreen extends Screen {
     private void initTransform() {
         double minS = MediaDisplayConfig.minScale(), maxS = MediaDisplayConfig.maxScale();
         double maxO = MediaDisplayConfig.maxOffset();
-        int need = 5 * HEADER_STEP + 9 * ROW_STEP + 8 + AnchorSelector.SIZE;
+        int need = 5 * HEADER_STEP + 10 * ROW_STEP + 8 + AnchorSelector.SIZE;
         boolean twoCols = panelH < need;
         int colW = twoCols ? (panelW - 8) / 2 : panelW;
         int x = panelX, y = panelY;
@@ -293,6 +341,10 @@ public class MediaEditorScreen extends Screen {
         y += ROW_STEP;
         field(x, y, colW, "Y", C_Y, 12, EditorMath.AxisKind.SCALE_Y, () -> working.scaleY, v -> setScale(false, v),
                 0.01, 1, minS, maxS, () -> defaultScale(false), false, "%.2f", "");
+        y += ROW_STEP;
+        // Z – wytłoczenie (grubość), niezależne od X i Y i od blokady proporcji.
+        field(x, y, colW, "Z", C_Z, 12, EditorMath.AxisKind.SCALE_Z, () -> working.scaleZ, v -> working.scaleZ = (float) v,
+                0.005, 0.1, 0, MediaConfig.MAX_EXTRUDE, () -> 0, false, "%.2f", "");
         y += ROW_STEP + 2;
 
         header(x, y, "gui.mediadisplay.offset");
@@ -336,10 +388,9 @@ public class MediaEditorScreen extends Screen {
         header(x, y, "gui.mediadisplay.anchor");
         y += HEADER_STEP;
         addRenderableWidget(new AnchorSelector(x, y, () -> working.anchor, this::pickAnchor));
-    }
+        y += AnchorSelector.SIZE + 8;
 
-    private void initVisibility() {
-        int x = panelX, y = panelY;
+        // Dawna zakładka Widoczność – pod spodem, lista przewija się kółkiem myszy.
         int half = (panelW - 4) / 2;
         header(x, y, "gui.mediadisplay.sides");
         y += HEADER_STEP;
@@ -1050,6 +1101,12 @@ public class MediaEditorScreen extends Screen {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
         if (preview.mouseScrolled(mouseX, mouseY, delta)) return true;
+        if (maxScroll() > 0 && !anyDragging() && fields.stream().noneMatch(DragNumberField::isTextEntryActive) && mouseX >= panelX && mouseX < panelX + panelW
+                && mouseY >= panelY && mouseY < panelY + panelH) {
+            panelScroll -= (int) Math.round(delta * 20);
+            applyScroll();
+            return true;
+        }
         return super.mouseScrolled(mouseX, mouseY, delta);
     }
 
@@ -1062,7 +1119,7 @@ public class MediaEditorScreen extends Screen {
             if (f.isDragging()) return fieldAxes.get(f);
         }
         for (DragNumberField f : fields) {
-            if (f.isHovered()) return fieldAxes.get(f);
+            if (f.visible && f.isHovered()) return fieldAxes.get(f);
         }
         return null;
     }
@@ -1102,17 +1159,28 @@ public class MediaEditorScreen extends Screen {
         preview.hover(mouseX, mouseY);
         preview.render(g, font, working, activeAxis(), anyDragging() || preview.moving());
 
+        boolean clip = maxScroll() > 0;
+        int textShift = clip ? panelScroll : 0;
+        int clipTop = panelY - 3, clipBottom = panelY + panelH;
         for (UiText t : texts) {
             Component text = t.text().get();
             if (t.w() <= 0) {
-                g.drawString(font, text, t.x(), t.y(), t.color(), false);
+                int yy = t.y() - textShift;
+                if (!clip || (yy >= clipTop && yy + 9 <= clipBottom)) g.drawString(font, text, t.x(), yy, t.color(), false);
             } else {
-                int yy = t.y();
+                int yy = t.y() - textShift;
                 for (FormattedCharSequence line : font.split(text, t.w())) {
-                    g.drawString(font, line, t.x(), yy, t.color(), false);
+                    if (!clip || (yy >= clipTop && yy + 9 <= clipBottom)) g.drawString(font, line, t.x(), yy, t.color(), false);
                     yy += 10;
                 }
             }
+        }
+        if (maxScroll() > 0) { // pasek przewijania przy prawej krawędzi panelu
+            int barX = panelX + panelW + 2;
+            int thumbH = Math.max(12, panelH * panelH / panelContentH);
+            int thumbY = panelY + (panelH - thumbH) * panelScroll / maxScroll();
+            g.fill(barX, panelY, barX + 2, panelY + panelH, 0x30FFFFFF);
+            g.fill(barX, thumbY, barX + 2, thumbY + thumbH, 0x90FFFFFF);
         }
 
         if (backReadable != null && backMirrored != null) { // wybór tyłu ma sens tylko przy dwóch stronach
