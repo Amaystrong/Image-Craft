@@ -121,6 +121,22 @@ public final class MediaConfig {
     public float frameOpacity = 1f;
     /** Poświata wokół ramki (0–1); nie oświetla bloków. */
     public float frameGlow;
+    // Animacja ramki – liczona lokalnie u każdego gracza (bez synchronizacji).
+    public static final int ANIMS = 9;
+    public static final int ANIM_NONE = 0, ANIM_PULSE = 1, ANIM_LIGHTS = 2, ANIM_ALARM = 3, ANIM_RAINBOW_FLOW = 4,
+            ANIM_RAINBOW_CYCLE = 5, ANIM_RAINBOW_CHASE = 6, ANIM_RAINBOW_WAVE = 7, ANIM_SHIMMER = 8;
+    public static final float MIN_FRAME_SPEED = 0.1f, MAX_FRAME_SPEED = 5f;
+    public static final int MAX_SEGMENTS = 48, MAX_WAVES = 8, MAX_PALETTE = 8;
+    public static final int DEFAULT_SEGMENTS = 12;
+    public int frameAnim = ANIM_NONE;
+    public float frameAnimSpeed = 1f;
+    /** Ruch przeciwnie do ruchu wskazówek zegara (domyślnie zgodnie). */
+    public boolean frameAnimReverse;
+    /** Tęcza: liczba segmentów (pościg, światła) i liczba fal na obwodzie. */
+    public int rainbowSegments = DEFAULT_SEGMENTS;
+    public int rainbowWaves = 1;
+    /** Własna paleta tęczy (RGB); pusta – pełne spektrum. */
+    public int[] rainbowPalette = new int[0];
     /** Promień zaokrąglenia rogów jako ułamek krótszego boku obrazu (0–0,5). */
     public float cornerRadius;
 
@@ -303,6 +319,13 @@ public final class MediaConfig {
         frameOpacity = clampFinite(frameOpacity, 0f, 1f, 1f);
         frameGlow = clampFinite(frameGlow, 0f, 1f, 0f);
         cornerRadius = clampFinite(cornerRadius, 0f, 0.5f, 0f);
+        frameAnim = Mth.clamp(frameAnim, 0, ANIMS - 1);
+        frameAnimSpeed = clampFinite(frameAnimSpeed, MIN_FRAME_SPEED, MAX_FRAME_SPEED, 1f);
+        rainbowSegments = Mth.clamp(rainbowSegments, 2, MAX_SEGMENTS);
+        rainbowWaves = Mth.clamp(rainbowWaves, 1, MAX_WAVES);
+        if (rainbowPalette == null) rainbowPalette = new int[0];
+        if (rainbowPalette.length > MAX_PALETTE) rainbowPalette = java.util.Arrays.copyOf(rainbowPalette, MAX_PALETTE);
+        for (int i = 0; i < rainbowPalette.length; i++) rainbowPalette[i] &= 0xFFFFFF;
         if (!mediaId.isEmpty() && !MediaFiles.isValidId(mediaId)) {
             mediaId = "";
         }
@@ -368,6 +391,12 @@ public final class MediaConfig {
         if (frameOpacity != 1f) t.putFloat("fop", frameOpacity);
         if (frameGlow > 0f) t.putFloat("fgl", frameGlow);
         if (cornerRadius > 0f) t.putFloat("crad", cornerRadius);
+        if (frameAnim != ANIM_NONE) t.putInt("fan", frameAnim);
+        if (frameAnimSpeed != 1f) t.putFloat("fas", frameAnimSpeed);
+        if (frameAnimReverse) t.putBoolean("far", true);
+        if (rainbowSegments != DEFAULT_SEGMENTS) t.putInt("rseg", rainbowSegments);
+        if (rainbowWaves != 1) t.putInt("rwav", rainbowWaves);
+        if (rainbowPalette.length > 0) t.putIntArray("rpal", rainbowPalette.clone());
         return t;
     }
 
@@ -418,6 +447,13 @@ public final class MediaConfig {
         frameOpacity = t.contains("fop") ? t.getFloat("fop") : 1f;
         frameGlow = t.getFloat("fgl");
         cornerRadius = t.getFloat("crad");
+        frameAnim = t.getInt("fan");
+        frameAnimSpeed = t.contains("fas") ? t.getFloat("fas") : 1f;
+        frameAnimReverse = t.getBoolean("far");
+        rainbowSegments = t.contains("rseg") ? t.getInt("rseg") : DEFAULT_SEGMENTS;
+        rainbowWaves = t.contains("rwav") ? t.getInt("rwav") : 1;
+        int[] pal = t.getIntArray("rpal");
+        rainbowPalette = pal.length > MAX_PALETTE ? java.util.Arrays.copyOf(pal, MAX_PALETTE) : pal.clone();
     }
 
     /** Czy włączony jest jakikolwiek efekt ruchu. */

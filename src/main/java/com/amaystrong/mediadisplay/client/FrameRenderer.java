@@ -141,6 +141,7 @@ public final class FrameRenderer {
 
         Shade solid1 = (i, seg, f) -> c1;
         float glow = c.frameGlow;
+        anim = c.frameAnim == MediaConfig.ANIM_NONE ? null : new Animator(c, p);
         switch (c.frameStyle) {
             case MediaConfig.FRAME_DOUBLE -> {
                 band(vc, m, p, da, da + t * 0.35f, 0f, 0.35f, (i, seg, f) -> c2, alpha, front, back, backAlpha, depth, null);
@@ -193,10 +194,102 @@ public final class FrameRenderer {
         if (glow > 0f) {
             float gw = (t + 0.04f) * (0.4f + 2.2f * glow);
             int gc = c.frameStyle == MediaConfig.FRAME_GRADIENT ? mix(c1, c2, 0.5f) : c1;
-            float a0 = 0.25f + 0.5f * glow;
+            float a0 = (0.25f + 0.5f * glow) * (anim == null ? 1f : anim.glowMul());
             int ga = Math.round(alpha * a0), gba = Math.round(backAlpha * a0);
             glowBand(vc, m, p, db, db + gw, gc, ga, gba, front, back, depth);
         }
+        anim = null;
+    }
+
+    /** Animacja bieżącej ramki (wątek renderowania); null – bez animacji. */
+    private static Animator anim;
+
+    /**
+     * Animacja ramki z lokalnego zegara – każdy gracz liczy ją u siebie, bez synchronizacji. Zmienia kolor
+     * wyliczony przez styl (kształt stylu zostaje), poświata podąża za kolorem.
+     */
+    private static final class Animator {
+        final int type;
+        final float time;
+        final float dir;
+        final int segments, waves;
+        final int c1, c2;
+        final int[] palette;
+        final Path p;
+        final float len;
+
+        Animator(MediaConfig c, Path p) {
+            this.type = c.frameAnim;
+            this.time = (float) ((net.minecraft.Util.getMillis() % 3_600_000L) / 1000.0 * c.frameAnimSpeed);
+            this.dir = c.frameAnimReverse ? -1f : 1f;
+            this.segments = c.rainbowSegments;
+            this.waves = c.rainbowWaves;
+            this.c1 = c.frameColor1;
+            this.c2 = c.frameColor2;
+            this.palette = c.rainbowPalette;
+            this.p = p;
+            this.len = Math.max(p.length, 1e-4f);
+        }
+
+        /** Położenie na obwodzie 0–1 przesuwane w czasie (domyślnie zgodnie z ruchem wskazówek zegara). */
+        float phase(float s, float speed) {
+            return s / len + dir * time * speed;
+        }
+
+        int rainbow(float h) {
+            h -= (float) Math.floor(h);
+            if (palette.length == 0) return Mth.hsvToRgb(h, 0.85f, 1f) & 0xFFFFFF;
+            if (palette.length == 1) return palette[0];
+            float x = h * palette.length;
+            int a = (int) Math.floor(x) % palette.length;
+            return mix(palette[a], palette[(a + 1) % palette.length], x - (float) Math.floor(x));
+        }
+
+        float glowMul() {
+            return type == MediaConfig.ANIM_PULSE ? pulse() : 1f;
+        }
+
+        float pulse() {
+            return 0.55f + 0.45f * Mth.sin(Mth.TWO_PI * time * 0.8f);
+        }
+
+        int apply(int argb, int i, float seg, float f) {
+            int a = argb & 0xFF000000, rgb = argb & 0xFFFFFF;
+            float s = p.s[i];
+            int out = switch (type) {
+                case MediaConfig.ANIM_PULSE -> scale(rgb, 0.45f + 0.75f * pulse());
+                case MediaConfig.ANIM_LIGHTS -> {
+                    float u = phase(seg, 0.08f) * segments;
+                    float k = (float) Math.pow(Math.max(0f, Mth.cos(Mth.TWO_PI * u)), 6);
+                    yield mix(scale(rgb, 0.35f), mix(rgb, 0xFFFFFF, 0.5f), k);
+                }
+                case MediaConfig.ANIM_ALARM -> (((int) Math.floor(time * 2f)) & 1) == 0 ? c1 : c2;
+                case MediaConfig.ANIM_RAINBOW_FLOW -> rainbow(phase(s, 0.15f) * waves);
+                case MediaConfig.ANIM_RAINBOW_CYCLE -> rainbow(time * 0.2f);
+                case MediaConfig.ANIM_RAINBOW_CHASE -> {
+                    float u = phase(seg, 0.1f) * segments;
+                    yield rainbow((float) Math.floor(u) / segments);
+                }
+                case MediaConfig.ANIM_RAINBOW_WAVE -> {
+                    float u = phase(s, 0.15f) * waves;
+                    float bright = 0.65f + 0.35f * Mth.sin(Mth.TWO_PI * (u * 2f + f * 0.5f));
+                    yield scale(rainbow(u + f * 0.12f), bright);
+                }
+                case MediaConfig.ANIM_SHIMMER -> {
+                    float u = phase(s, 0.3f);
+                    float d = u - Math.round(u); // odległość od pasma połysku (cyklicznie)
+                    float k = (float) Math.exp(-(d * d) / 0.0016f);
+                    yield mix(rgb, 0xFFFFFF, 0.8f * k);
+                }
+                default -> rgb;
+            };
+            return a | (out & 0xFFFFFF);
+        }
+    }
+
+    private static int shadeAt(Shade shade, int i, float seg, float f) {
+        int c = shade.argb(i, seg, f);
+        return anim == null ? c : anim.apply(c, i, seg, f);
     }
 
     private interface SegFilter {
@@ -226,7 +319,7 @@ public final class FrameRenderer {
             float bx = p.x[i] + p.nx[i] * db, by = p.y[i] + p.ny[i] * db;
             float cx = p.x[j] + p.nx[j] * db, cy = p.y[j] + p.ny[j] * db;
             float dx = p.x[j] + p.nx[j] * da, dy = p.y[j] + p.ny[j] * da;
-            int ca = shade.argb(i, seg, fa), cb = shade.argb(i, seg, fb), cc = shade.argb(j, seg, fb), cd = shade.argb(j, seg, fa);
+            int ca = shadeAt(shade, i, seg, fa), cb = shadeAt(shade, i, seg, fb), cc = shadeAt(shade, j, seg, fb), cd = shadeAt(shade, j, seg, fa);
             if (front) {
                 v(vc, m, ax, ay, depth, ca, alpha);
                 v(vc, m, bx, by, depth, cb, alpha);
@@ -250,21 +343,24 @@ public final class FrameRenderer {
                                  boolean front, boolean back, float depth) {
         for (int i = 0; i + 1 < p.n; i++) {
             int j = i + 1;
+            float seg = (p.s[i] + p.s[j]) * 0.5f;
+            int ci = anim == null ? rgb : anim.apply(rgb, i, seg, 1f) & 0xFFFFFF;
+            int cj = anim == null ? rgb : anim.apply(rgb, j, seg, 1f) & 0xFFFFFF;
             float ax = p.x[i] + p.nx[i] * da, ay = p.y[i] + p.ny[i] * da;
             float bx = p.x[i] + p.nx[i] * db, by = p.y[i] + p.ny[i] * db;
             float cx = p.x[j] + p.nx[j] * db, cy = p.y[j] + p.ny[j] * db;
             float dx = p.x[j] + p.nx[j] * da, dy = p.y[j] + p.ny[j] * da;
             if (front) {
-                v(vc, m, ax, ay, depth, rgb, alpha);
-                v(vc, m, bx, by, depth, rgb, 0);
-                v(vc, m, cx, cy, depth, rgb, 0);
-                v(vc, m, dx, dy, depth, rgb, alpha);
+                v(vc, m, ax, ay, depth, ci, alpha);
+                v(vc, m, bx, by, depth, ci, 0);
+                v(vc, m, cx, cy, depth, cj, 0);
+                v(vc, m, dx, dy, depth, cj, alpha);
             }
             if (back) {
-                v(vc, m, dx, dy, 0f, rgb, backAlpha);
-                v(vc, m, cx, cy, 0f, rgb, 0);
-                v(vc, m, bx, by, 0f, rgb, 0);
-                v(vc, m, ax, ay, 0f, rgb, backAlpha);
+                v(vc, m, dx, dy, 0f, cj, backAlpha);
+                v(vc, m, cx, cy, 0f, cj, 0);
+                v(vc, m, bx, by, 0f, ci, 0);
+                v(vc, m, ax, ay, 0f, ci, backAlpha);
             }
         }
     }

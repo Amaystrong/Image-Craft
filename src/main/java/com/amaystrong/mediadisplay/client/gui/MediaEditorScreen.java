@@ -435,11 +435,18 @@ public class MediaEditorScreen extends Screen {
     private void initAppearance() {
         int x = panelX, y = panelY;
         int half = (panelW - 4) / 2;
-        addRenderableWidget(new FlatButton(x, y, half, 12, () -> Component.translatable("gui.mediadisplay.look.frame"),
+        int third = (panelW - 8) / 3;
+        addRenderableWidget(new FlatButton(x, y, third, 12, () -> Component.translatable("gui.mediadisplay.look.frame"),
                 () -> switchSub(0), () -> appearanceSub == 0));
-        addRenderableWidget(new FlatButton(x + half + 4, y, panelW - half - 4, 12, () -> Component.translatable("gui.mediadisplay.look.image"),
+        addRenderableWidget(new FlatButton(x + third + 4, y, third, 12, () -> Component.translatable("gui.mediadisplay.look.anim"),
+                () -> switchSub(2), () -> appearanceSub == 2));
+        addRenderableWidget(new FlatButton(x + 2 * (third + 4), y, panelW - 2 * (third + 4), 12, () -> Component.translatable("gui.mediadisplay.look.image"),
                 () -> switchSub(1), () -> appearanceSub == 1));
         y += 18;
+        if (appearanceSub == 2) {
+            initFrameAnimation(x, y, half);
+            return;
+        }
         if (appearanceSub == 1) {
             header(x, y, "gui.mediadisplay.look.corners");
             y += HEADER_STEP;
@@ -520,6 +527,91 @@ public class MediaEditorScreen extends Screen {
         y += ROW_STEP;
         field(x, y, panelW, "B", C_TEXT, 12, null, () -> hsv()[2] * 100.0, v -> setHsv(2, (float) (v / 100.0)),
                 0.5, 5, 0, 100, () -> 100, false, "%.0f", "%");
+    }
+
+    private static final String[] ANIM_KEYS = {"none", "pulse", "lights", "alarm", "flow", "cycle", "chase", "wave", "shimmer"};
+
+    /** Animacje ramki – lokalne, każdy gracz widzi własną fazę. */
+    private void initFrameAnimation(int x, int y, int half) {
+        header(x, y, "gui.mediadisplay.look.anim_header");
+        y += HEADER_STEP;
+        int cols = 3, gap = 3;
+        int bw = (panelW - gap * (cols - 1)) / cols;
+        for (int i = 0; i < ANIM_KEYS.length; i++) {
+            int a = i;
+            int bx = x + (i % cols) * (bw + gap), by = y + (i / cols) * 14;
+            addRenderableWidget(new FlatButton(bx, by, i % cols == cols - 1 ? x + panelW - bx : bw, 12,
+                    () -> Component.translatable("gui.mediadisplay.look.anim." + ANIM_KEYS[a]),
+                    () -> change(() -> {
+                        working.frameAnim = a;
+                        if (a != MediaConfig.ANIM_NONE) working.frameOn = true;
+                    }), () -> working.frameAnim == a));
+        }
+        y += 3 * 14 + 4;
+        String[] names = {"speed", "segments", "waves"};
+        int lw = 0;
+        for (String n : names) lw = Math.max(lw, font.width(Component.translatable("gui.mediadisplay.look." + n)));
+        lw += 4;
+        field(x, y, panelW, look("speed"), C_TEXT, lw, null, () -> working.frameAnimSpeed, v -> working.frameAnimSpeed = (float) v,
+                0.005, 0.1, MediaConfig.MIN_FRAME_SPEED, MediaConfig.MAX_FRAME_SPEED, () -> 1.0, false, "%.2f", "×");
+        y += ROW_STEP;
+        addRenderableWidget(new FlatButton(x, y, panelW, 12,
+                () -> Component.translatable(working.frameAnimReverse ? "gui.mediadisplay.look.dir_ccw" : "gui.mediadisplay.look.dir_cw"),
+                () -> change(() -> working.frameAnimReverse = !working.frameAnimReverse)));
+        y += 18;
+
+        header(x, y, "gui.mediadisplay.look.rainbow");
+        y += HEADER_STEP;
+        field(x, y, panelW, look("segments"), C_TEXT, lw, null, () -> working.rainbowSegments, v -> working.rainbowSegments = (int) Math.round(v),
+                0.1, 1, 2, MediaConfig.MAX_SEGMENTS, () -> MediaConfig.DEFAULT_SEGMENTS, false, "%.0f", "");
+        y += ROW_STEP;
+        field(x, y, panelW, look("waves"), C_TEXT, lw, null, () -> working.rainbowWaves, v -> working.rainbowWaves = (int) Math.round(v),
+                0.05, 1, 1, MediaConfig.MAX_WAVES, () -> 1, false, "%.0f", "");
+        y += ROW_STEP + 4;
+
+        // Własna paleta: kolory dodawane z Koloru 1/2 ramki, kliknięcie próbki usuwa ją.
+        header(x, y, "gui.mediadisplay.look.palette");
+        y += HEADER_STEP;
+        int third = (panelW - 8) / 3;
+        addRenderableWidget(new FlatButton(x, y, third, 12, () -> Component.translatable("gui.mediadisplay.look.pal_add1"),
+                () -> change(() -> addPalette(working.frameColor1))));
+        addRenderableWidget(new FlatButton(x + third + 4, y, third, 12, () -> Component.translatable("gui.mediadisplay.look.pal_add2"),
+                () -> change(() -> addPalette(working.frameColor2))));
+        addRenderableWidget(new FlatButton(x + 2 * (third + 4), y, panelW - 2 * (third + 4), 12,
+                () -> Component.translatable("gui.mediadisplay.look.pal_clear"),
+                () -> change(() -> working.rainbowPalette = new int[0])));
+        y += 16;
+        int sw = (panelW - 2 * (MediaConfig.MAX_PALETTE - 1)) / MediaConfig.MAX_PALETTE;
+        for (int i = 0; i < MediaConfig.MAX_PALETTE; i++) {
+            int idx = i;
+            ColorSwatch swatch = new ColorSwatch(x + i * (sw + 2), y, sw, 10,
+                    () -> idx < working.rainbowPalette.length ? working.rainbowPalette[idx] : 0x2A303B,
+                    () -> {
+                        if (idx < working.rainbowPalette.length) change(() -> removePalette(idx));
+                    }, () -> false);
+            addRenderableWidget(swatch);
+        }
+        y += 14;
+        y = info(x, y, panelW, () -> Component.translatable(working.rainbowPalette.length == 0
+                ? "gui.mediadisplay.look.pal_default" : "gui.mediadisplay.look.pal_custom"), C_MUTED) + 4;
+        info(x, y, panelW, () -> Component.translatable("gui.mediadisplay.look.anim_local"), C_MUTED);
+    }
+
+    private void addPalette(int rgb) {
+        int[] p = working.rainbowPalette;
+        if (p.length >= MediaConfig.MAX_PALETTE) return;
+        int[] n = java.util.Arrays.copyOf(p, p.length + 1);
+        n[p.length] = rgb & 0xFFFFFF;
+        working.rainbowPalette = n;
+    }
+
+    private void removePalette(int idx) {
+        int[] p = working.rainbowPalette;
+        if (idx < 0 || idx >= p.length) return;
+        int[] n = new int[p.length - 1];
+        System.arraycopy(p, 0, n, 0, idx);
+        System.arraycopy(p, idx + 1, n, idx, p.length - idx - 1);
+        working.rainbowPalette = n;
     }
 
     private void switchSub(int sub) {
