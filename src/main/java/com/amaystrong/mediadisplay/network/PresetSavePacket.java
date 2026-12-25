@@ -12,7 +12,7 @@ import net.minecraftforge.network.NetworkEvent;
 
 import java.util.function.Supplier;
 
-/** Klient → serwer: zapisz konfigurację z edytora jako preset biblioteki (każdy gracz). */
+/** Klient → serwer: zapisz konfigurację z edytora jako preset biblioteki (każdy gracz z Media Item w ręce). */
 public record PresetSavePacket(String name, MediaConfig config) {
 
     public static void encode(PresetSavePacket p, FriendlyByteBuf buf) {
@@ -26,7 +26,15 @@ public record PresetSavePacket(String name, MediaConfig config) {
 
     public static void handle(PresetSavePacket p, Supplier<NetworkEvent.Context> ctx) {
         ServerPlayer player = ctx.get().getSender();
-        if (player == null || !PacketLimiter.allow(player, PacketLimiter.Kind.LIBRARY)) return;
+        if (player == null) return;
+        if (!PacketLimiter.allow(player, PacketLimiter.Kind.PRESET)) {
+            player.displayClientMessage(Component.translatable("error.mediadisplay.preset_too_fast"), true);
+            return;
+        }
+        if (!ModNetwork.holdsMediaItem(player)) { // edytor, z którego zapisuje się preset, wymaga Media Item w ręce
+            player.displayClientMessage(Component.translatable("message.mediadisplay.hold_item"), true);
+            return;
+        }
         PresetLibrary lib = PresetLibrary.get();
         if (lib == null) return;
         Object result = lib.create(player, p.name, p.config);

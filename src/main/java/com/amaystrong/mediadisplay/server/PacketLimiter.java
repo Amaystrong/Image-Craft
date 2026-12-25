@@ -18,8 +18,10 @@ public final class PacketLimiter {
         EDIT(30, 45),
         /** Stawianie, usuwanie, kopiowanie, otwieranie edytora. */
         ACTION(10, 20),
-        /** Import, biblioteka, presety. */
+        /** Import, biblioteka. */
         LIBRARY(5, 12),
+        /** Zapis i usuwanie presetów: zmiana trafia do wszystkich graczy, więc zwykle najwyżej jedna na 2 s. */
+        PRESET(0.5, 4),
         /** Początek przesyłania pliku (kolejne pliki importu wielu plików; klient wysyła najwyżej ~8/s). */
         UPLOAD(10, 20);
 

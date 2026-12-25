@@ -52,7 +52,7 @@ public final class TranslucentQueue {
 
     /** Czy obraz trzeba sortować z innymi (ma przezroczyste elementy). */
     public static boolean needed(MediaConfig c, boolean editing) {
-        if (editing || c.opacity < 1f || c.fadeAmount > 0f) return true;
+        if (editing || c.opacity < 1f || c.fadeAmount > 0f || SlideShow.fading(c)) return true;
         return c.frameOn && (c.frameOpacity < 1f || c.frameGlow > 0f || c.frameStyle == MediaConfig.FRAME_NEON);
     }
 

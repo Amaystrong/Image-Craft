@@ -4,6 +4,7 @@ import com.amaystrong.mediadisplay.MediaDisplay;
 import com.amaystrong.mediadisplay.MediaDisplayConfig;
 import com.amaystrong.mediadisplay.block.MediaMountBlockEntity;
 import com.amaystrong.mediadisplay.block.MountTracker;
+import com.amaystrong.mediadisplay.client.SlideShow;
 import com.amaystrong.mediadisplay.client.texture.MediaTextureManager;
 import com.amaystrong.mediadisplay.item.MediaItem;
 import com.amaystrong.mediadisplay.media.ClientCatalog;
@@ -198,20 +199,21 @@ public final class DownloadManager {
         Vec3 look = player.getViewVector(1f);
 
         for (MediaMountBlockEntity be : MountTracker.snapshot()) {
-            String id = be.getConfig().mediaId;
-            if (id.isEmpty()) continue;
-            PROTECTED.add(id);
+            if (!be.getConfig().hasMedia()) continue;
             Vec3 c = Vec3.atCenterOf(be.getBlockPos());
             Vec3 d = c.subtract(eye);
             boolean inRange = d.length() <= be.getConfig().renderRange + 8;
             boolean inFront = d.normalize().dot(look) > 0.2 || d.length() < 8;
-            want(wanted, id, inRange && inFront ? P_VISIBLE : P_NEARBY);
+            List<String> now = SlideShow.neededNow(be.getConfig());
+            for (String id : be.getConfig().mediaIds()) { // z pokazu slajdów najpierw bieżący i następny
+                PROTECTED.add(id);
+                want(wanted, id, inRange && inFront && now.contains(id) ? P_VISIBLE : P_NEARBY);
+            }
         }
         for (List<ItemStack> stacks : List.of(player.getInventory().items, player.getInventory().offhand)) {
             for (ItemStack stack : stacks) {
                 if (stack.getItem() instanceof MediaItem) {
-                    String id = MediaItem.getConfig(stack).mediaId;
-                    if (!id.isEmpty()) {
+                    for (String id : MediaItem.getConfig(stack).mediaIds()) {
                         PROTECTED.add(id);
                         want(wanted, id, P_INVENTORY);
                     }

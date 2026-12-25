@@ -51,8 +51,7 @@ public record PlaceMountPacket(BlockPos pos, float baseYaw, int attach, float ba
         ItemStack stack = player.getMainHandItem();
         boolean preset = MediaItem.presetName(stack) != null; // preset zapamiętuje obroty
         MediaConfig config = MediaItem.getConfig(stack).copyForPlacement(p.baseYaw, p.attach, p.basePitch, preset).sanitize();
-        MediaLibrary lib = MediaLibrary.get();
-        if (config.hasMedia() && (lib == null || lib.get(config.mediaId).isEmpty())) config.mediaId = ""; // materiał usunięty
+        MediaLibrary.dropUnknown(config); // materiały usunięte z biblioteki
 
         if (!level.setBlock(p.pos, ModBlocks.MEDIA_MOUNT.get().stateFor(existing.getFluidState()), 3)) return;
         if (level.getBlockEntity(p.pos) instanceof MediaMountBlockEntity be) {

@@ -99,6 +99,7 @@
   "error.mediadisplay.preset_no_media": "Preset wymaga materiału z biblioteki",
   "error.mediadisplay.preset_limit": "Osiągnięto limit presetów (%s na gracza)",
   "error.mediadisplay.preset_limit_total": "Osiągnięto limit presetów serwera",
+  "error.mediadisplay.preset_too_fast": "Za szybko – odczekaj chwilę i spróbuj ponownie",
   "error.mediadisplay.preset_not_yours": "Preset może usunąć tylko autor albo OP",
   "gui.mediadisplay.library_open": "Otwórz bibliotekę",
   "gui.mediadisplay.preset_save": "Zapisz jako preset",
@@ -262,5 +263,19 @@
   "gui.mediadisplay.sides_seg.mirror": "Lustro",
   "gui.mediadisplay.sides_seg.one.tip": "Obraz widać tylko z przodu.",
   "gui.mediadisplay.sides_seg.two.tip": "Obraz widać z obu stron. Tył czytelny – tekst czyta się normalnie także od tyłu.",
-  "gui.mediadisplay.sides_seg.mirror.tip": "Obraz widać z obu stron. Tył lustrzany – odbicie przodu jak przez szybę, lepsze dla niektórych zdjęć."
+  "gui.mediadisplay.sides_seg.mirror.tip": "Obraz widać z obu stron. Tył lustrzany – odbicie przodu jak przez szybę, lepsze dla niektórych zdjęć.",
+  "gui.mediadisplay.tab.slides": "Slajdy",
+  "gui.mediadisplay.slides.header": "Pokaz slajdów (%s/%s)",
+  "gui.mediadisplay.slides.empty": "Kliknij obraz w bibliotece poniżej",
+  "gui.mediadisplay.slides.earlier": "‹ Wcześniej",
+  "gui.mediadisplay.slides.later": "Później ›",
+  "gui.mediadisplay.slides.remove": "Usuń slajd",
+  "gui.mediadisplay.slides.time": "Czas slajdu",
+  "gui.mediadisplay.slides.fade": "Przenikanie",
+  "gui.mediadisplay.slides.fade_tip": "Jak długo jeden slajd przechodzi w następny, najwyżej połowa czasu slajdu. 0 – zmiana od razu. Obrazy ze Skalą Z zmieniają się bez przenikania.",
+  "gui.mediadisplay.slides.keep": "Proporcje slajdów: zachowane",
+  "gui.mediadisplay.slides.stretch": "Proporcje slajdów: rozciągnięte",
+  "gui.mediadisplay.slides.add": "Kliknij obraz, aby dodać slajd",
+  "gui.mediadisplay.slides.drop": "Możesz też przeciągnąć tu wiele plików z dysku.",
+  "gui.mediadisplay.slides.full": "Pokaz może mieć najwyżej %s slajdów"
 }

@@ -2,6 +2,7 @@ package com.amaystrong.mediadisplay.server;
 
 import com.amaystrong.mediadisplay.MediaDisplay;
 import com.amaystrong.mediadisplay.MediaDisplayConfig;
+import com.amaystrong.mediadisplay.data.MediaConfig;
 import com.amaystrong.mediadisplay.media.MediaEntry;
 import com.amaystrong.mediadisplay.media.MediaException;
 import com.amaystrong.mediadisplay.media.MediaFormat;
@@ -14,7 +15,6 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -24,10 +24,8 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.io.RandomAccessFile;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -41,6 +39,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.stream.Stream;
 
 /**
  * Wspólna biblioteka serwera w folderze świata: world/mediadisplay/
@@ -109,6 +108,18 @@ public final class MediaLibrary {
     /** Materiał trwale usunięty przez OP (i nie zaimportowany ponownie). */
     public boolean isDeleted(String id) {
         return id != null && !id.isEmpty() && deleted.contains(id);
+    }
+
+    /** Szerokość do wysokości materiału; 0, gdy nie ma go w bibliotece. */
+    public double aspect(String id) {
+        MediaEntry e = entries.get(id);
+        return e == null ? 0.0 : e.aspect();
+    }
+
+    /** Usuwa z konfiguracji materiały, których nie ma w bibliotece (pierwszy obraz i slajdy). */
+    public static void dropUnknown(MediaConfig c) {
+        MediaLibrary lib = instance;
+        c.removeMedia(id -> lib == null || !lib.entries.containsKey(id), id -> lib == null ? 0.0 : lib.aspect(id));
     }
 
     /** Import nowych materiałów do biblioteki: tylko OP (poziom uprawnień 2+). */
@@ -182,8 +193,8 @@ public final class MediaLibrary {
                         info.frames(), authorId, authorName, System.currentTimeMillis(), "");
                 Files.createDirectories(filesDir);
                 Files.createDirectories(thumbsDir);
-                writeAtomic(fileFor(entry), data);
-                writeAtomic(thumbnailFor(id), MediaProbe.thumbnail(data, info));
+                JsonStore.writeAtomic(fileFor(entry), data);
+                JsonStore.writeAtomic(thumbnailFor(id), MediaProbe.thumbnail(data, info));
                 return entry;
             } catch (MediaException e) {
                 throw new CompletionException(e);
@@ -270,47 +281,92 @@ public final class MediaLibrary {
 
     // ------------------------------------------------------------------ zapis
 
+    /** Wczytanie spisu. Nieczytelny wpis jest pomijany (reszta zostaje), a uszkodzony plik – odtwarzany z kopii i z plików. */
     private void load() {
-        if (!Files.isRegularFile(indexFile)) return;
-        try {
-            JsonElement root = JsonParser.parseString(Files.readString(indexFile, StandardCharsets.UTF_8));
-            JsonArray arr = root.getAsJsonObject().getAsJsonArray("entries");
-            for (JsonElement el : arr) {
-                JsonObject o = el.getAsJsonObject();
-                String id = o.get("id").getAsString();
-                if (!MediaFiles.isValidId(id)) {
-                    MediaDisplay.LOGGER.warn("Nieprawidlowy identyfikator wpisu biblioteki {} – pominiety", id);
-                    continue;
-                }
-                MediaEntry e = new MediaEntry(
-                        id,
-                        o.get("name").getAsString(),
-                        MediaFormat.valueOf(o.get("format").getAsString()),
-                        o.get("width").getAsInt(),
-                        o.get("height").getAsInt(),
-                        o.get("size").getAsLong(),
-                        o.has("frames") ? o.get("frames").getAsInt() : 1,
-                        UUID.fromString(o.get("authorId").getAsString()),
-                        o.get("authorName").getAsString(),
-                        o.get("importedAt").getAsLong(),
-                        o.has("folder") ? cleanFolder(o.get("folder").getAsString()) : "");
-                if (Files.isRegularFile(fileFor(e))) {
-                    entries.put(e.id(), e);
-                } else {
-                    MediaDisplay.LOGGER.warn("Brak pliku biblioteki {} – wpis pominiety", e.fileName());
+        JsonStore.Loaded loaded = JsonStore.read(indexFile, "entries");
+        boolean damaged = loaded.damaged();
+        JsonObject index = loaded.root();
+        if (index != null) {
+            int bad = 0;
+            for (JsonElement el : index.getAsJsonArray("entries")) {
+                try {
+                    MediaEntry e = readEntry(el.getAsJsonObject());
+                    if (Files.isRegularFile(fileFor(e))) {
+                        entries.put(e.id(), e);
+                    } else {
+                        MediaDisplay.LOGGER.warn("Brak pliku biblioteki {} – wpis pominiety", e.fileName());
+                    }
+                } catch (RuntimeException ex) {
+                    bad++;
+                    MediaDisplay.LOGGER.warn("Pominieto nieczytelny wpis w {}: {}", indexFile, ex.toString());
                 }
             }
-            JsonObject rootObj = root.getAsJsonObject();
-            if (rootObj.has("deleted")) {
-                for (JsonElement el : rootObj.getAsJsonArray("deleted")) {
+            if (index.has("deleted") && index.get("deleted").isJsonArray()) {
+                for (JsonElement el : index.getAsJsonArray("deleted")) {
+                    if (!el.isJsonPrimitive()) continue;
                     String id = el.getAsString();
                     if (MediaFiles.isValidId(id) && !entries.containsKey(id)) deleted.add(id);
                 }
             }
-            MediaDisplay.LOGGER.info("Biblioteka MediaDisplay: {} materialow", entries.size());
-        } catch (Exception ex) {
-            MediaDisplay.LOGGER.error("Nie udalo sie wczytac {}", indexFile, ex);
+            if (bad > 0) {
+                if (!damaged) JsonStore.keepDamaged(indexFile);
+                damaged = true;
+            }
         }
+        if (damaged) {
+            recoverFromFiles();
+            save();
+        }
+        if (index != null || damaged) MediaDisplay.LOGGER.info("Biblioteka MediaDisplay: {} materialow", entries.size());
+    }
+
+    private static MediaEntry readEntry(JsonObject o) {
+        String id = o.get("id").getAsString();
+        if (!MediaFiles.isValidId(id)) throw new IllegalArgumentException("invalid id: " + id);
+        return new MediaEntry(
+                id,
+                cleanName(o.get("name").getAsString()),
+                MediaFormat.valueOf(o.get("format").getAsString()),
+                o.get("width").getAsInt(),
+                o.get("height").getAsInt(),
+                o.get("size").getAsLong(),
+                o.has("frames") ? o.get("frames").getAsInt() : 1,
+                UUID.fromString(o.get("authorId").getAsString()),
+                o.get("authorName").getAsString(),
+                o.get("importedAt").getAsLong(),
+                o.has("folder") ? cleanFolder(o.get("folder").getAsString()) : "");
+    }
+
+    /** Po uszkodzeniu spisu: pliki z dysku, których w nim brakuje, wracają do biblioteki (bez dawnej nazwy i autora). */
+    private void recoverFromFiles() {
+        if (!Files.isDirectory(filesDir)) return;
+        List<Path> files;
+        try (Stream<Path> list = Files.list(filesDir)) {
+            files = list.filter(Files::isRegularFile).toList();
+        } catch (IOException ex) {
+            MediaDisplay.LOGGER.error("Nie udalo sie odczytac {}", filesDir, ex);
+            return;
+        }
+        int recovered = 0;
+        for (Path p : files) {
+            String fileName = p.getFileName().toString();
+            int dot = fileName.indexOf('.');
+            String id = dot < 0 ? fileName : fileName.substring(0, dot);
+            if (!MediaFiles.isValidId(id) || entries.containsKey(id) || deleted.contains(id)) continue;
+            try {
+                byte[] data = Files.readAllBytes(p);
+                if (!MediaProbe.sha256(data).equals(id)) continue; // niedokończony albo zmieniony plik
+                MediaProbe.Result info = MediaProbe.probe(data);
+                MediaEntry e = new MediaEntry(id, "Odzyskany " + id.substring(0, 8), info.format(), info.width(), info.height(),
+                        data.length, info.frames(), new UUID(0L, 0L), "?", Files.getLastModifiedTime(p).toMillis(), "");
+                if (!Files.isRegularFile(fileFor(e))) continue; // rozszerzenie nie pasuje do zawartości
+                entries.put(id, e);
+                recovered++;
+            } catch (IOException | MediaException | RuntimeException ex) {
+                MediaDisplay.LOGGER.warn("Nie udalo sie odzyskac pliku {}: {}", p, ex.toString());
+            }
+        }
+        if (recovered > 0) MediaDisplay.LOGGER.warn("Odzyskano {} materialow z plikow na dysku", recovered);
     }
 
     public void save() {
@@ -337,21 +393,9 @@ public final class MediaLibrary {
         root.add("entries", arr);
         root.add("deleted", gone);
         try {
-            Files.createDirectories(this.root);
-            writeAtomic(indexFile, GSON.toJson(root).getBytes(StandardCharsets.UTF_8));
+            JsonStore.write(indexFile, GSON.toJson(root));
         } catch (IOException ex) {
             MediaDisplay.LOGGER.error("Nie udalo sie zapisac {}", indexFile, ex);
-        }
-    }
-
-    private static void writeAtomic(Path target, byte[] data) throws IOException {
-        Path tmp = target.resolveSibling(target.getFileName() + ".tmp");
-        Files.write(tmp, data);
-        MediaFiles.prepareReplace(target);
-        try {
-            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (IOException e) {
-            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
         }
     }
 }

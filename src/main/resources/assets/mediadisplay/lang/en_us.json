@@ -99,6 +99,7 @@
   "error.mediadisplay.preset_no_media": "A preset needs media from the library",
   "error.mediadisplay.preset_limit": "Preset limit reached (%s per player)",
   "error.mediadisplay.preset_limit_total": "Server preset limit reached",
+  "error.mediadisplay.preset_too_fast": "Too fast – wait a moment and try again",
   "error.mediadisplay.preset_not_yours": "Only the author or an OP can delete a preset",
   "gui.mediadisplay.library_open": "Open library",
   "gui.mediadisplay.preset_save": "Save as preset",
@@ -262,5 +263,19 @@
   "gui.mediadisplay.sides_seg.mirror": "Mirror",
   "gui.mediadisplay.sides_seg.one.tip": "The image is visible from the front only.",
   "gui.mediadisplay.sides_seg.two.tip": "Visible from both sides. Readable back – text reads normally from behind too.",
-  "gui.mediadisplay.sides_seg.mirror.tip": "Visible from both sides. Mirrored back – a true reflection of the front, as through glass; better for some photos."
+  "gui.mediadisplay.sides_seg.mirror.tip": "Visible from both sides. Mirrored back – a true reflection of the front, as through glass; better for some photos.",
+  "gui.mediadisplay.tab.slides": "Slides",
+  "gui.mediadisplay.slides.header": "Slideshow (%s/%s)",
+  "gui.mediadisplay.slides.empty": "Click an image in the library below",
+  "gui.mediadisplay.slides.earlier": "‹ Earlier",
+  "gui.mediadisplay.slides.later": "Later ›",
+  "gui.mediadisplay.slides.remove": "Remove slide",
+  "gui.mediadisplay.slides.time": "Slide time",
+  "gui.mediadisplay.slides.fade": "Crossfade",
+  "gui.mediadisplay.slides.fade_tip": "How long one slide blends into the next, at most half of the slide time. 0 – instant change. Images with Scale Z change without blending.",
+  "gui.mediadisplay.slides.keep": "Slide proportions: kept",
+  "gui.mediadisplay.slides.stretch": "Slide proportions: stretched",
+  "gui.mediadisplay.slides.add": "Click an image to add a slide",
+  "gui.mediadisplay.slides.drop": "You can also drag several files here.",
+  "gui.mediadisplay.slides.full": "A slideshow can have at most %s slides"
 }

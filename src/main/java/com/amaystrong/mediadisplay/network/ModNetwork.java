@@ -16,7 +16,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class ModNetwork {
-    private static final String PROTOCOL = "10";
+    /**
+     * Podnosić przy każdej zmianie pakietów ORAZ przy każdym nowym polu MediaConfig: starsza wersja nie zna
+     * nowych pól i skasowałaby je przy pierwszej edycji obrazu.
+     */
+    private static final String PROTOCOL = "12";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             MediaDisplay.id("main"), () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
 

@@ -94,8 +94,8 @@ public final class ClientUpload {
     private static int imported;
     private static int existing;
     private static int failed;
-    @Nullable
-    private static String firstMediaId;
+    /** Gotowe materiały bieżącego importu, w kolejności plików. */
+    private static final List<String> RESULTS = new ArrayList<>();
 
     private ClientUpload() {}
 
@@ -150,7 +150,7 @@ public final class ClientUpload {
             batchSerial++;
             continuation = false;
             total = done = imported = existing = failed = 0;
-            firstMediaId = null;
+            RESULTS.clear();
         } else if (!sources.isEmpty()) {
             say(Component.translatable("message.mediadisplay.batch_queued", sources.size()), true);
         }
@@ -189,7 +189,12 @@ public final class ClientUpload {
     /** Pierwszy materiał gotowy w imporcie o tym numerze (dodany albo już obecny w bibliotece). */
     @Nullable
     public static String firstResult(int serial) {
-        return serial == batchSerial ? firstMediaId : null;
+        return serial == batchSerial && !RESULTS.isEmpty() ? RESULTS.get(0) : null;
+    }
+
+    /** Wszystkie materiały gotowe dotąd w imporcie o tym numerze. */
+    public static List<String> results(int serial) {
+        return serial == batchSerial ? RESULTS : List.of();
     }
 
     /** Postęp bieżącego pliku 0..1. */
@@ -361,7 +366,7 @@ public final class ClientUpload {
     }
 
     private static void fileDone(String mediaId) {
-        if (firstMediaId == null) firstMediaId = mediaId;
+        RESULTS.add(mediaId);
         done++;
         next();
     }

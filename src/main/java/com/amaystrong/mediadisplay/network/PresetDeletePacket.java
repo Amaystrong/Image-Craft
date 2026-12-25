@@ -23,7 +23,11 @@ public record PresetDeletePacket(List<String> ids) {
 
     public static void handle(PresetDeletePacket p, Supplier<NetworkEvent.Context> ctx) {
         ServerPlayer player = ctx.get().getSender();
-        if (player == null || !PacketLimiter.allow(player, PacketLimiter.Kind.LIBRARY)) return;
+        if (player == null) return;
+        if (!PacketLimiter.allow(player, PacketLimiter.Kind.PRESET)) {
+            player.displayClientMessage(Component.translatable("error.mediadisplay.preset_too_fast"), true);
+            return;
+        }
         PresetLibrary lib = PresetLibrary.get();
         if (lib == null) return;
         int n = lib.delete(player, p.ids);

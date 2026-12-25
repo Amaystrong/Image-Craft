@@ -50,9 +50,7 @@ public final class PlacementPreview {
             pose.translate(pos.getX() - cam.x, pos.getY() - cam.y, pos.getZ() - cam.z);
             MediaMountRenderer.drawImage(pose, buffers, config, PREVIEW_ALPHA, true);
             pose.popPose();
-            buffers.endBatch(RenderType.text(MediaMountRenderer.textureFor(config)));
-            buffers.endBatch(RenderType.text(FrameRenderer.WHITE));
-            buffers.endBatch(MediaRenderTypes.glow(FrameRenderer.WHITE));
+            buffers.endLastBatch(); // obraz, ramka i poświata – poprzednie typy bufor rysuje sam przy zmianie
         }
 
         // Delikatny obrys bloku mocującego, który powstanie.

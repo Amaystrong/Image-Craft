@@ -129,7 +129,7 @@ public class LibraryGrid extends AbstractWidget {
         }
     }
 
-    private static void drawThumb(GuiGraphics g, Font font, MediaEntry e, int x, int y, int w, int h) {
+    static void drawThumb(GuiGraphics g, Font font, MediaEntry e, int x, int y, int w, int h) {
         ResourceLocation tex = MediaTextureManager.getThumbnail(e.id());
         if (tex == null) {
             String s = e.format().displayName;
