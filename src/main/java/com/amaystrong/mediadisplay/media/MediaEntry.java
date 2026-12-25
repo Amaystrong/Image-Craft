@@ -37,6 +37,11 @@ public record MediaEntry(String id, String name, MediaFormat format, int width, 
         return id + "." + format.extension;
     }
 
+    /** Szerokość do wysokości. */
+    public double aspect() {
+        return (double) Math.max(1, width) / Math.max(1, height);
+    }
+
     public String resolution() {
         return width + " × " + height;
     }

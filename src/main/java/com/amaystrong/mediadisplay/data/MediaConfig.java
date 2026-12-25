@@ -7,6 +7,13 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.util.Mth;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.function.Predicate;
+import java.util.function.ToDoubleFunction;
+
 /**
  * Konfiguracja jednego wystąpienia multimediów (blok mocujący) lub Media Item.
  * <p>
@@ -79,6 +86,19 @@ public final class MediaConfig {
     public long animStart;
     /** Czas animacji w ms (przed zapętleniem) zatrzymany pauzą. */
     public long animPausedAt;
+
+    // --- Pokaz slajdów: mediaId to pierwszy slajd, slides – kolejne; bieżący slajd z czasu gry serwera ---
+    /** Najwięcej slajdów razem z pierwszym. */
+    public static final int MAX_SLIDES = 32;
+    public static final float MIN_SLIDE_SECONDS = 1f, MAX_SLIDE_SECONDS = 3600f, MAX_SLIDE_FADE = 10f;
+    public static final float DEFAULT_SLIDE_SECONDS = 5f, DEFAULT_SLIDE_FADE = 1f;
+    /** Kolejne slajdy (pełne SHA-256); lista niezmienna – zmiany przez {@link #setMediaIds}. */
+    private List<String> slides = List.of();
+    /** Czas jednego slajdu i przenikania na jego końcu (0 – zmiana od razu), w sekundach. */
+    public float slideSeconds = DEFAULT_SLIDE_SECONDS;
+    public float slideFade = DEFAULT_SLIDE_FADE;
+    /** Rozciągaj slajdy na cały obszar obrazu; domyślnie zachowują proporcje i mieszczą się w nim. */
+    public boolean slideStretch;
 
     // --- Efekty ruchu (0 = wyłączony); faza z czasu gry serwera – u wszystkich graczy taka sama ---
     public static final float MAX_SPIN = 720f, MAX_BOB = 4f, MAX_SHAKE = 0.5f, MAX_SWING = 90f;
@@ -167,6 +187,61 @@ public final class MediaConfig {
 
     public boolean hasMedia() {
         return !mediaId.isEmpty();
+    }
+
+    public boolean isSlideshow() {
+        return !slides.isEmpty() && hasMedia();
+    }
+
+    public int slideCount() {
+        return hasMedia() ? 1 + slides.size() : 0;
+    }
+
+    /** Materiał slajdu o numerze od 0 do {@link #slideCount()} − 1. */
+    public String slideAt(int index) {
+        return index == 0 ? mediaId : slides.get(index - 1);
+    }
+
+    /** Wszystkie materiały w kolejności wyświetlania; pusta lista, gdy brak multimediów. */
+    public List<String> mediaIds() {
+        if (!hasMedia()) return List.of();
+        List<String> ids = new ArrayList<>(1 + slides.size());
+        ids.add(mediaId);
+        ids.addAll(slides);
+        return ids;
+    }
+
+    /**
+     * Nowa lista slajdów. Gdy z pokazu zostaje jeden obraz, a slajdy zachowywały proporcje, obszar zmniejsza się
+     * do proporcji tego obrazu – inaczej zostałby rozciągnięty.
+     *
+     * @param aspect szerokość do wysokości materiału, 0 – nieznane
+     */
+    public void setMediaIds(List<String> ids, ToDoubleFunction<String> aspect) {
+        boolean wasShow = isSlideshow();
+        mediaId = ids.isEmpty() ? "" : ids.get(0);
+        slides = ids.size() < 2 ? List.of() : List.copyOf(ids.subList(1, Math.min(ids.size(), MAX_SLIDES)));
+        if (!wasShow || slideStretch || !hasMedia() || isSlideshow()) return;
+        double a = aspect.applyAsDouble(mediaId);
+        if (a <= 0.0) return;
+        float[] size = contain(scaleX, scaleY, a);
+        float min = (float) MediaDisplayConfig.minScale();
+        scaleX = Math.max(min, size[0]);
+        scaleY = Math.max(min, size[1]);
+    }
+
+    /** Usuwa wskazane materiały; false, gdy żadnego z nich tu nie było. */
+    public boolean removeMedia(Predicate<String> gone, ToDoubleFunction<String> aspect) {
+        List<String> ids = mediaIds();
+        List<String> left = ids.stream().filter(gone.negate()).toList();
+        if (left.size() == ids.size()) return false;
+        setMediaIds(left, aspect);
+        return true;
+    }
+
+    /** Największy prostokąt {szerokość, wysokość} o podanych proporcjach mieszczący się w obszarze w × h. */
+    public static float[] contain(float w, float h, double aspect) {
+        return w > h * aspect ? new float[]{(float) (h * aspect), h} : new float[]{w, (float) (w / aspect)};
     }
 
     /** Pozioma pozycja kotwicy na obrazie: 0 = lewa krawędź, 1 = prawa. */
@@ -329,6 +404,13 @@ public final class MediaConfig {
         if (!mediaId.isEmpty() && !MediaFiles.isValidId(mediaId)) {
             mediaId = "";
         }
+        slides = slides.stream().filter(MediaFiles::isValidId).limit(MAX_SLIDES - 1).toList();
+        if (mediaId.isEmpty() && !slides.isEmpty()) {
+            mediaId = slides.get(0);
+            slides = List.copyOf(slides.subList(1, slides.size()));
+        }
+        slideSeconds = clampFinite(slideSeconds, MIN_SLIDE_SECONDS, MAX_SLIDE_SECONDS, DEFAULT_SLIDE_SECONDS);
+        slideFade = clampFinite(slideFade, 0f, MAX_SLIDE_FADE, DEFAULT_SLIDE_FADE);
         if (sourceType.isEmpty() || sourceType.length() > 32) {
             sourceType = "image";
         }
@@ -397,6 +479,10 @@ public final class MediaConfig {
         if (rainbowSegments != DEFAULT_SEGMENTS) t.putInt("rseg", rainbowSegments);
         if (rainbowWaves != 1) t.putInt("rwav", rainbowWaves);
         if (rainbowPalette.length > 0) t.putIntArray("rpal", rainbowPalette.clone());
+        if (!slides.isEmpty()) t.putByteArray("slides", packIds(slides));
+        if (slideSeconds != DEFAULT_SLIDE_SECONDS) t.putFloat("slsec", slideSeconds);
+        if (slideFade != DEFAULT_SLIDE_FADE) t.putFloat("slfade", slideFade);
+        if (slideStretch) t.putBoolean("slfill", true);
         return t;
     }
 
@@ -454,6 +540,31 @@ public final class MediaConfig {
         rainbowWaves = t.contains("rwav") ? t.getInt("rwav") : 1;
         int[] pal = t.getIntArray("rpal");
         rainbowPalette = pal.length > MAX_PALETTE ? java.util.Arrays.copyOf(pal, MAX_PALETTE) : pal.clone();
+        slides = unpackIds(t.getByteArray("slides"));
+        slideSeconds = t.contains("slsec") ? t.getFloat("slsec") : DEFAULT_SLIDE_SECONDS;
+        slideFade = t.contains("slfade") ? t.getFloat("slfade") : DEFAULT_SLIDE_FADE;
+        slideStretch = t.getBoolean("slfill");
+    }
+
+    private static final int ID_BYTES = 32;
+
+    /** Skróty SHA-256 zapisane bajtami – dwa razy krócej niż tekstem (dane idą do graczy z każdym blokiem). */
+    private static byte[] packIds(List<String> ids) {
+        byte[] out = new byte[ids.size() * ID_BYTES];
+        int n = 0;
+        for (String id : ids) {
+            if (!MediaFiles.isValidId(id)) continue;
+            System.arraycopy(HexFormat.of().parseHex(id), 0, out, ID_BYTES * n++, ID_BYTES);
+        }
+        return n == ids.size() ? out : Arrays.copyOf(out, n * ID_BYTES);
+    }
+
+    private static List<String> unpackIds(byte[] packed) {
+        int n = Math.min(packed.length / ID_BYTES, MAX_SLIDES - 1);
+        if (n == 0) return List.of();
+        List<String> ids = new ArrayList<>(n);
+        for (int i = 0; i < n; i++) ids.add(HexFormat.of().formatHex(packed, i * ID_BYTES, (i + 1) * ID_BYTES));
+        return List.copyOf(ids);
     }
 
     /** Czy włączony jest jakikolwiek efekt ruchu. */

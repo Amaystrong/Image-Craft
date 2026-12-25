@@ -114,8 +114,8 @@ public final class PresetLibrary {
         config.baseYaw = 0f;
         config.basePitch = 0f;
         config.attach = MediaConfig.ATTACH_AIR;
-        MediaLibrary lib = MediaLibrary.get();
-        if (!config.hasMedia() || lib == null || lib.get(config.mediaId).isEmpty()) return "error.mediadisplay.preset_no_media";
+        MediaLibrary.dropUnknown(config);
+        if (!config.hasMedia()) return "error.mediadisplay.preset_no_media";
         if (presets.size() >= MAX_TOTAL) return "error.mediadisplay.preset_limit_total";
         UUID author = player.getUUID();
         long own = presets.values().stream().filter(p -> p.authorId().equals(author)).count();
@@ -145,17 +145,27 @@ public final class PresetLibrary {
         return removed.size();
     }
 
-    /** Materiał usunięty z biblioteki – powiązane presety znikają razem z nim. */
+    /** Materiał usunięty z biblioteki: znika ze slajdów presetów, a presety bez żadnego obrazu znikają razem z nim. */
     public void removeByMedia(Set<String> mediaIds) {
+        MediaLibrary lib = MediaLibrary.get();
+        if (lib == null) return;
         List<String> removed = new ArrayList<>();
-        presets.values().removeIf(p -> {
-            if (!mediaIds.contains(p.mediaId())) return false;
-            removed.add(p.id());
-            return true;
-        });
-        if (!removed.isEmpty()) {
+        List<Preset> changed = new ArrayList<>();
+        for (Preset p : List.copyOf(presets.values())) {
+            MediaConfig c = p.config().copy();
+            if (!c.removeMedia(mediaIds::contains, lib::aspect)) continue;
+            if (c.hasMedia()) {
+                Preset n = new Preset(p.id(), p.name(), c, p.authorId(), p.authorName(), p.createdAt());
+                presets.put(n.id(), n);
+                changed.add(n);
+            } else {
+                presets.remove(p.id());
+                removed.add(p.id());
+            }
+        }
+        if (!removed.isEmpty() || !changed.isEmpty()) {
             markDirty();
-            broadcast(List.of(), removed);
+            broadcast(changed, removed);
         }
     }
 
@@ -172,14 +182,18 @@ public final class PresetLibrary {
         }
     }
 
-    /** Pakiet mieści najwyżej {@link ModNetwork#MAX_IDS} usuniętych identyfikatorów – dłuższa lista idzie w kilku paczkach. */
+    /** Dłuższe listy idą w kilku pakietach (limit identyfikatorów i rozmiaru pakietu). */
     private static void broadcast(List<Preset> added, List<String> removed) {
-        int i = 0;
-        do {
-            List<String> page = removed.subList(i, Math.min(removed.size(), i + ModNetwork.MAX_IDS));
-            ModNetwork.CHANNEL.send(PacketDistributor.ALL.noArg(), new PresetSyncPacket(false, i == 0 ? added : List.of(), List.copyOf(page)));
-            i += ModNetwork.MAX_IDS;
-        } while (i < removed.size());
+        for (int i = 0; i < added.size(); i += SYNC_PAGE) {
+            send(added.subList(i, Math.min(added.size(), i + SYNC_PAGE)), List.of());
+        }
+        for (int i = 0; i < removed.size(); i += ModNetwork.MAX_IDS) {
+            send(List.of(), removed.subList(i, Math.min(removed.size(), i + ModNetwork.MAX_IDS)));
+        }
+    }
+
+    private static void send(List<Preset> added, List<String> removed) {
+        ModNetwork.CHANNEL.send(PacketDistributor.ALL.noArg(), new PresetSyncPacket(false, List.copyOf(added), List.copyOf(removed)));
     }
 
     // ------------------------------------------------------------------ zapis

@@ -55,10 +55,10 @@ public class MediaMountRenderer implements BlockEntityRenderer<MediaMountBlockEn
      * Tekstura do wyświetlenia: pełny obraz z cache (GIF – bieżąca klatka wg wspólnego czasu gry), do tego czasu
      * miniatura, a bez niej plansza „pobieranie”.
      */
-    public static ResourceLocation textureFor(MediaConfig c) {
-        if (!c.hasMedia()) return NO_MEDIA;
-        ResourceLocation full = MediaTextureManager.frame(c.mediaId, c);
-        if (full == null) full = MediaTextureManager.getThumbnail(c.mediaId);
+    private static ResourceLocation textureFor(String mediaId, MediaConfig c) {
+        if (mediaId.isEmpty()) return NO_MEDIA;
+        ResourceLocation full = MediaTextureManager.frame(mediaId, c);
+        if (full == null) full = MediaTextureManager.getThumbnail(mediaId);
         return full != null ? full : LOADING;
     }
 
@@ -170,10 +170,33 @@ public class MediaMountRenderer implements BlockEntityRenderer<MediaMountBlockEn
         if (alpha > 0) {
             // Ten sam typ co mapy w ramkach: pełna jasność, przezroczystość i zapis głębi,
             // więc chmury, cząsteczki i inne obiekty za obrazem są przez niego zasłaniane.
-            VertexConsumer vc = buffers.getBuffer(RenderType.text(textureFor(c)));
-            if (showFront) face(vc, m, c, x0, y0, x1, y1, depth, alpha, true, false);
-            if (showBack) face(vc, m, c, x0, y0, x1, y1, 0f, Math.max(1, Math.round(alpha * backMul)), false, flipBack);
-            if (extruded) sides(vc, m, c, x0, y0, x1, y1, depth, alpha);
+            SlideShow.State slide = SlideShow.at(c);
+            if (c.isSlideshow()) MediaTextureManager.frame(slide.next(), c); // następny slajd wczytuje się z wyprzedzeniem
+            float t = slide.progress();
+            if (t <= 0f || extruded) { // bryły nie przenikają się – zmiana w połowie przejścia
+                String id = t < 0.5f ? slide.current() : slide.next();
+                ResourceLocation tex = textureFor(id, c);
+                float[] r = SlideShow.fit(c, id, x0, y0, x1, y1);
+                slide(buffers.getBuffer(RenderType.text(tex)), m, c, r, depth, alpha, showFront, showBack, backMul, flipBack);
+                if (extruded) sides(buffers.getBuffer(RenderType.text(tex)), m, c, id, r[0], r[1], r[2], r[3], depth, alpha);
+            } else {
+                float[] from = SlideShow.fit(c, slide.current(), x0, y0, x1, y1);
+                float[] to = SlideShow.fit(c, slide.next(), x0, y0, x1, y1);
+                // Gdy nowy slajd w całości zakrywa poprzedni, poprzedni zostaje pod nim nieprzezroczysty – bez prześwitu tła.
+                boolean covers = alpha == 255 && MediaTextureManager.shape(slide.next()) == ExtrudeShape.RECT
+                        && to[0] <= from[0] + 1e-3f && to[1] <= from[1] + 1e-3f && to[2] >= from[2] - 1e-3f && to[3] >= from[3] - 1e-3f;
+                int fromAlpha = covers ? alpha : Math.round(alpha * (1f - t));
+                int toAlpha = Math.round(alpha * t);
+                // Poprzedni slajd bez zapisu głębi, bo oba leżą w tej samej płaszczyźnie.
+                if (fromAlpha > 0) {
+                    slide(buffers.getBuffer(MediaRenderTypes.glow(textureFor(slide.current(), c))), m, c, from, depth, fromAlpha,
+                            showFront, showBack, backMul, flipBack);
+                }
+                if (toAlpha > 0) {
+                    slide(buffers.getBuffer(RenderType.text(textureFor(slide.next(), c))), m, c, to, depth, toAlpha,
+                            showFront, showBack, backMul, flipBack);
+                }
+            }
         }
         if (frameAlpha > 0) {
             VertexConsumer fv = buffers.getBuffer(RenderType.text(FrameRenderer.WHITE));
@@ -185,6 +208,13 @@ public class MediaMountRenderer implements BlockEntityRenderer<MediaMountBlockEn
                         Math.max(1, Math.round(frameAlpha * backMul)), depth);
             }
         }
+    }
+
+    /** Przód i tył jednego slajdu w prostokącie {@code r} = {x0, y0, x1, y1}. */
+    private static void slide(VertexConsumer vc, Matrix4f m, MediaConfig c, float[] r, float depth, int alpha,
+                              boolean showFront, boolean showBack, float backMul, boolean flipBack) {
+        if (showFront) face(vc, m, c, r[0], r[1], r[2], r[3], depth, alpha, true, false);
+        if (showBack) face(vc, m, c, r[0], r[1], r[2], r[3], 0f, Math.max(1, Math.round(alpha * backMul)), false, flipBack);
     }
 
     /** Płaszczyzna obrazu (z zaokrąglonymi rogami – jako wachlarz z obrysu). */
@@ -230,10 +260,10 @@ public class MediaMountRenderer implements BlockEntityRenderer<MediaMountBlockEn
      * rogach obraz bez przezroczystości ma boki po łuku). Obie strony ścianki – kierunek na zewnątrz zależy od tego,
      * po której stronie krawędzi leży kształt; niewidoczne ścianki zasłania bufor głębi.
      */
-    private static void sides(VertexConsumer vc, Matrix4f m, MediaConfig c, float x0, float y0, float x1, float y1, float d, int alpha) {
+    private static void sides(VertexConsumer vc, Matrix4f m, MediaConfig c, String mediaId, float x0, float y0, float x1, float y1, float d, int alpha) {
         float w = x1 - x0, h = y1 - y0;
         float r = FrameRenderer.radius(c, w, h);
-        ExtrudeShape shape = c.hasMedia() ? MediaTextureManager.shape(c.mediaId) : ExtrudeShape.RECT;
+        ExtrudeShape shape = !mediaId.isEmpty() ? MediaTextureManager.shape(mediaId) : ExtrudeShape.RECT;
         if (r > 0f && shape == ExtrudeShape.RECT) {
             FrameRenderer.Path p = FrameRenderer.outline(x0, y0, x1, y1, r, 0f);
             float in = 0.002f * Math.min(Math.abs(w), Math.abs(h));

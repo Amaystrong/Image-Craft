@@ -263,5 +263,19 @@
   "gui.mediadisplay.sides_seg.mirror": "Mirror",
   "gui.mediadisplay.sides_seg.one.tip": "The image is visible from the front only.",
   "gui.mediadisplay.sides_seg.two.tip": "Visible from both sides. Readable back – text reads normally from behind too.",
-  "gui.mediadisplay.sides_seg.mirror.tip": "Visible from both sides. Mirrored back – a true reflection of the front, as through glass; better for some photos."
+  "gui.mediadisplay.sides_seg.mirror.tip": "Visible from both sides. Mirrored back – a true reflection of the front, as through glass; better for some photos.",
+  "gui.mediadisplay.tab.slides": "Slides",
+  "gui.mediadisplay.slides.header": "Slideshow (%s/%s)",
+  "gui.mediadisplay.slides.empty": "Click an image in the library below",
+  "gui.mediadisplay.slides.earlier": "‹ Earlier",
+  "gui.mediadisplay.slides.later": "Later ›",
+  "gui.mediadisplay.slides.remove": "Remove slide",
+  "gui.mediadisplay.slides.time": "Slide time",
+  "gui.mediadisplay.slides.fade": "Crossfade",
+  "gui.mediadisplay.slides.fade_tip": "How long one slide blends into the next, at most half of the slide time. 0 – instant change. Images with Scale Z change without blending.",
+  "gui.mediadisplay.slides.keep": "Slide proportions: kept",
+  "gui.mediadisplay.slides.stretch": "Slide proportions: stretched",
+  "gui.mediadisplay.slides.add": "Click an image to add a slide",
+  "gui.mediadisplay.slides.drop": "You can also drag several files here.",
+  "gui.mediadisplay.slides.full": "A slideshow can have at most %s slides"
 }

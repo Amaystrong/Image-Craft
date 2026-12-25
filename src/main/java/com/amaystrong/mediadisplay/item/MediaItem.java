@@ -22,6 +22,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * Jeden przedmiot do stawiania, edycji, niszczenia i kopiowania multimediów.
@@ -78,17 +79,32 @@ public class MediaItem extends Item {
         if (tag.isEmpty()) stack.setTag(null);
     }
 
-    /** Czy przedmiot wskazuje materiał trwale usunięty z biblioteki serwera. */
-    public static boolean refersToDeleted(ItemStack stack) {
+    /**
+     * Usuwa z przedmiotu wskazane materiały: z pokazu slajdów znikają pojedyncze slajdy, a gdy nie zostaje żaden obraz,
+     * przedmiot staje się pustym Media Item.
+     *
+     * @return czy przedmiot się zmienił
+     */
+    public static boolean dropMedia(ItemStack stack, Predicate<String> gone) {
         if (!(stack.getItem() instanceof MediaItem) || !hasConfig(stack)) return false;
         MediaLibrary lib = MediaLibrary.get();
-        return lib != null && lib.isDeleted(getConfig(stack).mediaId);
+        MediaConfig c = getConfig(stack);
+        if (lib == null || !c.removeMedia(gone, lib::aspect)) return false;
+        if (c.hasMedia()) withConfig(stack, c);
+        else clearMedia(stack);
+        return true;
+    }
+
+    /** Usuwa z przedmiotu materiały trwale usunięte z biblioteki serwera. */
+    public static boolean dropDeleted(ItemStack stack) {
+        MediaLibrary lib = MediaLibrary.get();
+        return lib != null && dropMedia(stack, lib::isDeleted);
     }
 
     @Override
     public void inventoryTick(ItemStack stack, Level level, Entity entity, int slot, boolean selected) {
         // Kopie usuniętych materiałów (np. wyjęte ze skrzyni) czyszczone po stronie serwera.
-        if (!level.isClientSide && level.getGameTime() % 20 == 0 && refersToDeleted(stack)) clearMedia(stack);
+        if (!level.isClientSide && level.getGameTime() % 20 == 0) dropDeleted(stack);
     }
 
     @Override

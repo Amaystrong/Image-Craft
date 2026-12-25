@@ -2,6 +2,7 @@ package com.amaystrong.mediadisplay.server;
 
 import com.amaystrong.mediadisplay.MediaDisplay;
 import com.amaystrong.mediadisplay.MediaDisplayConfig;
+import com.amaystrong.mediadisplay.data.MediaConfig;
 import com.amaystrong.mediadisplay.media.MediaEntry;
 import com.amaystrong.mediadisplay.media.MediaException;
 import com.amaystrong.mediadisplay.media.MediaFormat;
@@ -108,6 +109,18 @@ public final class MediaLibrary {
     /** Materiał trwale usunięty przez OP (i nie zaimportowany ponownie). */
     public boolean isDeleted(String id) {
         return id != null && !id.isEmpty() && deleted.contains(id);
+    }
+
+    /** Szerokość do wysokości materiału; 0, gdy nie ma go w bibliotece. */
+    public double aspect(String id) {
+        MediaEntry e = entries.get(id);
+        return e == null ? 0.0 : e.aspect();
+    }
+
+    /** Usuwa z konfiguracji materiały, których nie ma w bibliotece (pierwszy obraz i slajdy). */
+    public static void dropUnknown(MediaConfig c) {
+        MediaLibrary lib = instance;
+        c.removeMedia(id -> lib == null || !lib.entries.containsKey(id), id -> lib == null ? 0.0 : lib.aspect(id));
     }
 
     /** Import nowych materiałów do biblioteki: tylko OP (poziom uprawnień 2+). */

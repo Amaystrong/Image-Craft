@@ -6,6 +6,7 @@ import com.amaystrong.mediadisplay.block.MediaMountBlockEntity;
 import com.amaystrong.mediadisplay.block.MountTracker;
 import com.amaystrong.mediadisplay.client.ClientUpload;
 import com.amaystrong.mediadisplay.client.EditorCamera;
+import com.amaystrong.mediadisplay.client.SlideShow;
 import com.amaystrong.mediadisplay.client.cache.ClientPrefs;
 import com.amaystrong.mediadisplay.client.texture.AnimClock;
 import com.amaystrong.mediadisplay.client.texture.MediaTextureManager;
@@ -40,6 +41,7 @@ import org.lwjgl.glfw.GLFW;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
@@ -80,7 +82,7 @@ public class MediaEditorScreen extends Screen {
     private static final int HEADER_STEP = 12;
 
     private enum Tab {
-        MEDIA("media"), TRANSFORM("transform"), APPEARANCE("appearance"), ANIMATION("animation"), LIBRARY("library");
+        MEDIA("media"), SLIDES("slides"), TRANSFORM("transform"), APPEARANCE("appearance"), ANIMATION("animation"), LIBRARY("library");
 
         final Component title;
 
@@ -147,6 +149,11 @@ public class MediaEditorScreen extends Screen {
     /** Wybór tyłu obrazu (czytelny / lustrzany) – aktywny tylko przy dwóch stronach. */
     @Nullable
     private FlatButton backReadable, backMirrored;
+
+    /** Wybrany slajd w zakładce Slajdy i przyciski, które go dotyczą. */
+    private int selectedSlide;
+    @Nullable
+    private FlatButton slideEarlier, slideLater, slideRemove;
 
     private final PendingImport pending = new PendingImport();
     /** Czy zakładka Animacja została zbudowana dla GIF-a (zmiana materiału przebudowuje ją). */
@@ -223,6 +230,9 @@ public class MediaEditorScreen extends Screen {
         presetBox = null;
         backReadable = null;
         backMirrored = null;
+        slideEarlier = null;
+        slideLater = null;
+        slideRemove = null;
         menu = null;
         if (picker != null) picker.finish();
         picker = null;
@@ -259,6 +269,7 @@ public class MediaEditorScreen extends Screen {
         int before = children().size();
         switch (tab) {
             case MEDIA -> initMedia();
+            case SLIDES -> initSlides();
             case TRANSFORM -> initTransform();
             case APPEARANCE -> initAppearance();
             case ANIMATION -> initAnimation();
@@ -692,8 +703,16 @@ public class MediaEditorScreen extends Screen {
     }
 
     private boolean isGif() {
-        MediaEntry e = ClientCatalog.get(working.mediaId);
-        return e != null && e.format().animated() && e.frames() > 1;
+        return !gifId().isEmpty();
+    }
+
+    /** Pierwszy animowany GIF tego obrazu (w pokazie slajdów może nim być dowolny slajd) albo pusty tekst. */
+    private String gifId() {
+        for (int i = 0; i < working.slideCount(); i++) {
+            MediaEntry e = ClientCatalog.get(working.slideAt(i));
+            if (e != null && e.format().animated() && e.frames() > 1) return e.id();
+        }
+        return "";
     }
 
     /** Kontrolki GIF: prędkość, pauza/wznowienie, od początku, zapętlenie. Faza wg wspólnego czasu gry serwera. */
@@ -791,16 +810,17 @@ public class MediaEditorScreen extends Screen {
     }
 
     private Component animInfo() {
-        MediaEntry e = ClientCatalog.get(working.mediaId);
+        String id = gifId();
+        MediaEntry e = ClientCatalog.get(id);
         int frames = e == null ? 0 : e.frames();
-        int ms = MediaTextureManager.durationMs(working.mediaId);
+        int ms = MediaTextureManager.durationMs(id);
         if (ms <= 0) return Component.translatable("gui.mediadisplay.anim_loading", frames);
         return Component.translatable("gui.mediadisplay.anim_info", frames, String.format(Locale.ROOT, "%.2f", ms / 1000.0));
     }
 
     private Component animState() {
         if (working.animPaused) return Component.translatable("gui.mediadisplay.anim_state_paused");
-        int ms = MediaTextureManager.durationMs(working.mediaId);
+        int ms = MediaTextureManager.durationMs(gifId());
         if (!working.animLoop && ms > 0 && working.animElapsedMs(AnimClock.gameTicks()) >= ms) {
             return Component.translatable("gui.mediadisplay.anim_state_ended");
         }
@@ -907,6 +927,96 @@ public class MediaEditorScreen extends Screen {
         y += HEADER_STEP;
         grid = addRenderableWidget(new LibraryGrid(x, y, panelW, Math.max(34, panelY + panelH - y),
                 () -> working.mediaId, this::selectMedia));
+    }
+
+    /** Slajdy: kolejność, czas i przejście; kliknięcie obrazu w bibliotece dodaje go na końcu pokazu. */
+    private void initSlides() {
+        int x = panelX, y = panelY;
+        texts.add(new UiText(x, y, 0, () -> Component.translatable("gui.mediadisplay.slides.header",
+                working.slideCount(), MediaConfig.MAX_SLIDES), C_HEADER));
+        y += HEADER_STEP;
+        SlideStrip strip = addRenderableWidget(new SlideStrip(x, y, panelW, working::mediaIds, this::selectedSlide, i -> selectedSlide = i));
+        y += strip.getHeight() + 3;
+        int third = (panelW - 8) / 3;
+        slideEarlier = addRenderableWidget(new FlatButton(x, y, third, 12,
+                () -> Component.translatable("gui.mediadisplay.slides.earlier"), () -> moveSlide(-1)));
+        slideLater = addRenderableWidget(new FlatButton(x + third + 4, y, third, 12,
+                () -> Component.translatable("gui.mediadisplay.slides.later"), () -> moveSlide(1)));
+        slideRemove = addRenderableWidget(new FlatButton(x + 2 * (third + 4), y, panelW - 2 * (third + 4), 12,
+                () -> Component.translatable("gui.mediadisplay.slides.remove"), this::removeSlide));
+        updateSlideButtons();
+        y += 16;
+
+        Component time = Component.translatable("gui.mediadisplay.slides.time");
+        Component fade = Component.translatable("gui.mediadisplay.slides.fade");
+        int lw = Math.max(font.width(time), font.width(fade)) + 4;
+        field(x, y, panelW, time.getString(), C_TEXT, lw, null, () -> working.slideSeconds, v -> working.slideSeconds = (float) v,
+                0.05, 1, MediaConfig.MIN_SLIDE_SECONDS, MediaConfig.MAX_SLIDE_SECONDS, () -> MediaConfig.DEFAULT_SLIDE_SECONDS,
+                false, "%.1f", " s");
+        y += ROW_STEP;
+        field(x, y, panelW, fade.getString(), C_TEXT, lw, null, () -> working.slideFade, v -> working.slideFade = (float) v,
+                0.01, 0.5, 0, MediaConfig.MAX_SLIDE_FADE, () -> MediaConfig.DEFAULT_SLIDE_FADE, false, "%.1f", " s")
+                .setTooltip(Tooltip.create(Component.translatable("gui.mediadisplay.slides.fade_tip")));
+        y += ROW_STEP + 1;
+        addRenderableWidget(new FlatButton(x, y, panelW, 12,
+                () -> Component.translatable(working.slideStretch ? "gui.mediadisplay.slides.stretch" : "gui.mediadisplay.slides.keep"),
+                () -> change(() -> working.slideStretch = !working.slideStretch)));
+        y += 17;
+
+        header(x, y, "gui.mediadisplay.slides.add");
+        y += HEADER_STEP;
+        if (isOp()) y = info(x, y, panelW, () -> Component.translatable("gui.mediadisplay.slides.drop"), C_MUTED) + 3;
+        grid = addRenderableWidget(new LibraryGrid(x, y, panelW, Math.max(34, panelY + panelH - y),
+                () -> working.hasMedia() ? working.slideAt(selectedSlide()) : "", this::addSlide));
+    }
+
+    /** Numer wybranego slajdu – zawsze istniejący (lista mogła się skrócić, np. po cofnięciu). */
+    private int selectedSlide() {
+        selectedSlide = Mth.clamp(selectedSlide, 0, Math.max(0, working.slideCount() - 1));
+        return selectedSlide;
+    }
+
+    private void updateSlideButtons() {
+        if (slideEarlier == null || slideLater == null || slideRemove == null) return;
+        int i = selectedSlide(), n = working.slideCount();
+        slideEarlier.active = i > 0;
+        slideLater.active = i < n - 1;
+        slideRemove.active = n > 1; // ostatni obraz zostaje – podmienia się go w zakładce Multimedia
+    }
+
+    private void addSlide(MediaEntry e) {
+        if (!working.hasMedia()) {
+            selectMedia(e);
+            return;
+        }
+        if (working.slideCount() >= MediaConfig.MAX_SLIDES) {
+            setStatus(Component.translatable("gui.mediadisplay.slides.full", MediaConfig.MAX_SLIDES), C_ERROR);
+            return;
+        }
+        ClientPrefs.markRecent(e.id());
+        List<String> ids = working.mediaIds();
+        ids.add(e.id());
+        setSlides(ids, ids.size() - 1);
+    }
+
+    private void moveSlide(int by) {
+        int from = selectedSlide(), to = from + by;
+        if (to < 0 || to >= working.slideCount()) return;
+        List<String> ids = working.mediaIds();
+        Collections.swap(ids, from, to);
+        setSlides(ids, to);
+    }
+
+    private void removeSlide() {
+        if (working.slideCount() < 2) return;
+        List<String> ids = working.mediaIds();
+        ids.remove(selectedSlide());
+        setSlides(ids, selectedSlide);
+    }
+
+    private void setSlides(List<String> ids, int select) {
+        change(() -> working.setMediaIds(ids, SlideShow::aspect));
+        selectedSlide = select;
     }
 
     // ================================================================== operacje i historia
@@ -1122,25 +1232,29 @@ public class MediaEditorScreen extends Screen {
         return ImportActions.isOp();
     }
 
+    private PendingImport pendingForTab() {
+        return pending.collectAll(tab == Tab.SLIDES);
+    }
+
     private void importUrl() {
-        if (ImportActions.importUrl(urlText, pending)) {
+        if (ImportActions.importUrl(urlText, pendingForTab())) {
             urlText = "";
             if (urlBox != null) urlBox.setValue("");
         }
     }
 
     private void pickFile() {
-        ImportActions.pickFile(pending);
+        ImportActions.pickFile(pendingForTab());
     }
 
     private void paste() {
-        ImportActions.paste(pending);
+        ImportActions.paste(pendingForTab());
     }
 
     /** Pliki przeciągnięte z Eksploratora do okna gry – import (OP); pierwszy trafia do tego obrazu. */
     @Override
     public void onFilesDrop(List<Path> paths) {
-        ImportActions.dropFiles(paths, pending);
+        ImportActions.dropFiles(paths, pendingForTab());
     }
 
     // ================================================================== cykl życia
@@ -1149,8 +1263,11 @@ public class MediaEditorScreen extends Screen {
     public void tick() {
         if (!keepAlive()) return;
         if (tab == Tab.ANIMATION && animTabGif != isGif() && !anyDragging()) rebuildWidgets(); // np. cofnięcie zmiany materiału
-        MediaEntry imported = pending.poll(); // po imporcie materiał od razu wybrany dla tego obrazu
-        if (imported != null) selectMedia(imported);
+        // Po imporcie materiał od razu trafia do tego obrazu; import z zakładki Slajdy dodaje wszystkie pliki jako slajdy.
+        for (MediaEntry e = pending.poll(); e != null; e = pending.poll()) {
+            if (pending.collectsAll()) addSlide(e);
+            else selectMedia(e);
+        }
         if (urlBox != null) urlBox.tick();
         if (presetBox != null) presetBox.tick();
     }
@@ -1461,6 +1578,7 @@ public class MediaEditorScreen extends Screen {
             backReadable.active = working.doubleSided;
             backMirrored.active = working.doubleSided;
         }
+        updateSlideButtons();
         super.render(g, mouseX, mouseY, partialTick);
 
         // Stopka: stan (import, przesyłanie, błędy) albo podpowiedź sterowania.

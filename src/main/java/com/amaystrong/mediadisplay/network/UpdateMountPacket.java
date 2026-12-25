@@ -47,9 +47,9 @@ public record UpdateMountPacket(BlockPos pos, int seq, MediaConfig config) {
         incoming.attach = be.getConfig().attach;
         incoming.basePitch = be.getConfig().basePitch;
         // Źródło musi istnieć w bibliotece serwera.
-        MediaLibrary lib = MediaLibrary.get();
-        if (incoming.hasMedia() && (lib == null || lib.get(incoming.mediaId).isEmpty())) {
-            incoming.mediaId = be.getConfig().mediaId;
+        if (incoming.hasMedia()) {
+            MediaLibrary.dropUnknown(incoming);
+            if (!incoming.hasMedia()) incoming.setMediaIds(be.getConfig().mediaIds(), id -> 0.0);
         }
         be.setConfig(incoming);
         if (!incoming.save(new CompoundTag()).equals(requested)) {

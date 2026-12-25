@@ -1,6 +1,7 @@
 package com.amaystrong.mediadisplay.server;
 
 import com.amaystrong.mediadisplay.block.MediaMountBlockEntity;
+import com.amaystrong.mediadisplay.data.MediaConfig;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 
@@ -9,6 +10,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.function.Predicate;
 
 /**
  * Bloki mocujące załadowane po stronie serwera – do trwałego usuwania materiałów.
@@ -38,6 +40,15 @@ public final class ServerMounts {
         return list;
     }
 
+    /** Materiały usunięte z biblioteki: znikają z pokazu slajdów, a gdy nie zostaje żaden obraz – całe wystąpienie. */
+    static void dropMedia(MinecraftServer server, MediaMountBlockEntity be, Predicate<String> gone) {
+        MediaLibrary lib = MediaLibrary.get();
+        MediaConfig c = be.getConfig().copy();
+        if (lib == null || !c.removeMedia(gone, lib::aspect)) return;
+        if (c.hasMedia()) be.setConfig(c);
+        else removeMount(server, be);
+    }
+
     /** Usuwa wystąpienie razem z blokadą edycji (bez dźwięku i cząsteczek). */
     static void removeMount(MinecraftServer server, MediaMountBlockEntity be) {
         if (be.isRemoved() || !(be.getLevel() instanceof ServerLevel level)) return;
@@ -54,7 +65,7 @@ public final class ServerMounts {
         CHECK.clear();
         if (lib == null) return;
         for (MediaMountBlockEntity be : batch) {
-            if (lib.isDeleted(be.getConfig().mediaId)) removeMount(server, be);
+            dropMedia(server, be, lib::isDeleted);
         }
     }
 

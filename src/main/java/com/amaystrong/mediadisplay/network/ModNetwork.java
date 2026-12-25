@@ -20,7 +20,7 @@ public final class ModNetwork {
      * Podnosić przy każdej zmianie pakietów ORAZ przy każdym nowym polu MediaConfig: starsza wersja nie zna
      * nowych pól i skasowałaby je przy pierwszej edycji obrazu.
      */
-    private static final String PROTOCOL = "11";
+    private static final String PROTOCOL = "12";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             MediaDisplay.id("main"), () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
 

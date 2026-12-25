@@ -8,6 +8,7 @@ import net.minecraft.world.Container;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Skutki trwałego usunięcia materiałów: wystąpienia w świecie znikają, kopie w ekwipunkach zamieniają się
@@ -20,7 +21,7 @@ public final class LibraryPurge {
     public static void purge(MinecraftServer server, Set<String> ids) {
         if (ids.isEmpty()) return;
         for (MediaMountBlockEntity be : ServerMounts.snapshot()) {
-            if (ids.contains(be.getConfig().mediaId)) ServerMounts.removeMount(server, be);
+            ServerMounts.dropMedia(server, be, ids::contains);
         }
         for (ServerPlayer player : server.getPlayerList().getPlayers()) cleanPlayer(player, ids);
         PresetLibrary presets = PresetLibrary.get();
@@ -33,10 +34,7 @@ public final class LibraryPurge {
         boolean changed = cleanContainer(player.getInventory(), ids);
         changed |= cleanContainer(player.getEnderChestInventory(), ids);
         ItemStack carried = player.containerMenu.getCarried();
-        if (matches(carried, ids)) {
-            MediaItem.clearMedia(carried);
-            changed = true;
-        }
+        changed |= MediaItem.dropMedia(carried, ids::contains);
         if (changed) {
             player.getInventory().setChanged();
             player.containerMenu.broadcastChanges();
@@ -51,32 +49,18 @@ public final class LibraryPurge {
         if (changed) player.containerMenu.broadcastChanges();
     }
 
-    private static boolean matches(ItemStack stack, Set<String> ids) {
-        return stack.getItem() instanceof MediaItem && MediaItem.hasConfig(stack) && ids.contains(MediaItem.getConfig(stack).mediaId);
-    }
-
     private static boolean cleanContainer(Container c, Set<String> ids) {
-        boolean changed = false;
-        for (int i = 0; i < c.getContainerSize(); i++) {
-            ItemStack stack = c.getItem(i);
-            if (matches(stack, ids)) {
-                MediaItem.clearMedia(stack);
-                changed = true;
-            }
-        }
-        if (changed) c.setChanged();
-        return changed;
+        return clean(c, stack -> MediaItem.dropMedia(stack, ids::contains));
     }
 
     private static boolean cleanDeleted(Container c) {
+        return clean(c, MediaItem::dropDeleted);
+    }
+
+    /** @param drop zmienia przedmiot i zwraca true, gdy coś z niego usunięto */
+    private static boolean clean(Container c, Predicate<ItemStack> drop) {
         boolean changed = false;
-        for (int i = 0; i < c.getContainerSize(); i++) {
-            ItemStack stack = c.getItem(i);
-            if (MediaItem.refersToDeleted(stack)) {
-                MediaItem.clearMedia(stack);
-                changed = true;
-            }
-        }
+        for (int i = 0; i < c.getContainerSize(); i++) changed |= drop.test(c.getItem(i));
         if (changed) c.setChanged();
         return changed;
     }

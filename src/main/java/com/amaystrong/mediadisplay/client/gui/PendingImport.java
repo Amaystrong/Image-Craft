@@ -8,6 +8,7 @@ import net.minecraft.client.Minecraft;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -23,9 +24,25 @@ public final class PendingImport {
     private Set<String> known;
     private long until;
 
+    /** Zwracaj wszystkie pliki importu po kolei (slajdy), a nie tylko pierwszy. */
+    private boolean collectAll;
+    /** Ile wyników bieżącego importu już zwrócono. */
+    private int taken;
+
+    public PendingImport collectAll(boolean all) {
+        this.collectAll = all;
+        return this;
+    }
+
+    public boolean collectsAll() {
+        return collectAll;
+    }
+
     /** Przesyłane pliki; serial z kolejki przesyłania (0 = nic nie ruszyło). */
     public void expectUpload(int serial) {
         if (serial <= 0) return;
+        // Pliki dorzucone do trwającego importu – bez powtarzania już zwróconych.
+        if (serial != uploadSerial) taken = ClientUpload.results(serial).size();
         this.uploadSerial = serial;
         this.known = null;
     }
@@ -43,6 +60,15 @@ public final class PendingImport {
     public MediaEntry poll() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return null;
+        if (uploadSerial > 0 && collectAll) {
+            List<String> ready = ClientUpload.results(uploadSerial);
+            while (taken < ready.size()) {
+                MediaEntry e = ClientCatalog.get(ready.get(taken++));
+                if (e != null) return e;
+            }
+            if (!ClientUpload.active(uploadSerial)) uploadSerial = 0;
+            return null;
+        }
         if (uploadSerial > 0) {
             String id = ClientUpload.firstResult(uploadSerial);
             MediaEntry pick = id != null ? ClientCatalog.get(id) : null;

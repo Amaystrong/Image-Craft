@@ -57,6 +57,7 @@ public record LibraryTakePacket(boolean preset, List<String> ids, boolean toInve
             MediaEntry e = entry(id);
             if (e == null) return;
             MediaConfig c = MediaItem.hasConfig(stack) ? MediaItem.getConfig(stack) : new MediaConfig();
+            c.setMediaIds(c.mediaIds().stream().limit(1).toList(), x -> 0.0); // wybrany obraz zamiast całego pokazu slajdów
             c.switchMedia(e.id(), e.width(), e.height());
             MediaItem.withConfig(stack, c.sanitize());
             MediaItem.clearPreset(stack); // to już nie jest preset
