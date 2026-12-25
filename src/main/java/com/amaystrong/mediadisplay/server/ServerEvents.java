@@ -94,6 +94,7 @@ public final class ServerEvents {
         if (server.getTickCount() % 20 == 0) {
             EditLocks.tick(server);
             UploadManager.tick();
+            PresetLibrary.tick();
         }
     }
 }

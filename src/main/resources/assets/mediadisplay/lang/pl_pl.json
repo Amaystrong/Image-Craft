@@ -99,6 +99,7 @@
   "error.mediadisplay.preset_no_media": "Preset wymaga materiału z biblioteki",
   "error.mediadisplay.preset_limit": "Osiągnięto limit presetów (%s na gracza)",
   "error.mediadisplay.preset_limit_total": "Osiągnięto limit presetów serwera",
+  "error.mediadisplay.preset_too_fast": "Za szybko – odczekaj chwilę i spróbuj ponownie",
   "error.mediadisplay.preset_not_yours": "Preset może usunąć tylko autor albo OP",
   "gui.mediadisplay.library_open": "Otwórz bibliotekę",
   "gui.mediadisplay.preset_save": "Zapisz jako preset",
