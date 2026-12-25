@@ -5,10 +5,8 @@ import com.amaystrong.mediadisplay.MediaDisplayConfig;
 import com.amaystrong.mediadisplay.client.gui.StatusLine;
 import com.amaystrong.mediadisplay.media.ClientCatalog;
 import com.amaystrong.mediadisplay.media.MediaEntry;
-import com.amaystrong.mediadisplay.media.MediaException;
 import com.amaystrong.mediadisplay.media.MediaFormat;
 import com.amaystrong.mediadisplay.media.MediaProbe;
-import com.amaystrong.mediadisplay.media.MetadataCleaner;
 import com.amaystrong.mediadisplay.network.ModNetwork;
 import com.amaystrong.mediadisplay.network.UploadBeginPacket;
 import com.amaystrong.mediadisplay.network.UploadChunkPacket;
@@ -275,12 +273,6 @@ public final class ClientUpload {
         }
         if (bytes.length > maxBytes) return Prepared.failed(name, tooLarge());
         if (MediaFormat.detect(bytes) == null) return Prepared.failed(name, Component.translatable("error.mediadisplay.unsupported"));
-        try {
-            bytes = MetadataCleaner.clean(bytes); // GPS i inne metadane nie opuszczają komputera; obrót zdjęcia zostaje
-        } catch (MediaException e) {
-            return Prepared.failed(name, Component.translatable(e.translationKey(), e.args()));
-        }
-        if (bytes.length > maxBytes) return Prepared.failed(name, tooLarge());
         return new Prepared(name, bytes, MediaProbe.sha256(bytes), null);
     }
 

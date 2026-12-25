@@ -7,7 +7,6 @@ import com.amaystrong.mediadisplay.media.MediaEntry;
 import com.amaystrong.mediadisplay.media.MediaException;
 import com.amaystrong.mediadisplay.media.MediaFormat;
 import com.amaystrong.mediadisplay.media.MediaProbe;
-import com.amaystrong.mediadisplay.media.MetadataCleaner;
 import com.amaystrong.mediadisplay.network.CatalogSyncPacket;
 import com.amaystrong.mediadisplay.network.ModNetwork;
 import com.amaystrong.mediadisplay.util.MediaFiles;
@@ -45,7 +44,7 @@ import java.util.stream.Stream;
 /**
  * Wspólna biblioteka serwera w folderze świata: world/mediadisplay/
  * <ul>
- *     <li>files/&lt;sha256&gt;.&lt;ext&gt; – pliki bez metadanych (GPS, aparat, komentarze)</li>
+ *     <li>files/&lt;sha256&gt;.&lt;ext&gt; – oryginalne pliki</li>
  *     <li>thumbnails/&lt;sha256&gt;.png – miniatury</li>
  *     <li>library.json – wpisy (nazwa, format, wymiary, autor importu, folder…) i lista trwale usuniętych</li>
  * </ul>
@@ -183,11 +182,9 @@ public final class MediaLibrary {
      * Walidacja → identyfikator → biblioteka → katalog dla graczy. Ciężka praca w osobnym wątku;
      * rejestracja wpisu i wysyłka do graczy w wątku serwera.
      */
-    public CompletableFuture<MediaEntry> importBytes(byte[] original, String name, UUID authorId, String authorName) {
+    public CompletableFuture<MediaEntry> importBytes(byte[] data, String name, UUID authorId, String authorName) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                MediaProbe.probe(original); // limity sprawdzone, zanim cokolwiek zostanie zdekodowane
-                byte[] data = MetadataCleaner.clean(original); // bez GPS i innych metadanych – plik trafi do wszystkich graczy
                 MediaProbe.Result info = MediaProbe.probe(data);
                 String id = MediaProbe.sha256(data);
                 MediaEntry existing = entries.get(id);
